@@ -277,3 +277,69 @@
 .ot-check[data-bad='true'] span {
   color: #ff9977;
 }
+.ot-transfer > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #a8bfd7;
+  font-size: 12px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+}
+.ot-transfer b:first-child {
+  color: #f0b574;
+}
+.ot-transfer b:last-child {
+  color: #74e5ce;
+}
+.ot-transfer span {
+  position: relative;
+  flex: 1;
+  text-align: center;
+  min-width: 130px;
+  padding: 4px 0;
+  border-bottom: 1px solid #487c86;
+}
+.ot-transfer span:after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -3px;
+  border: solid #74e5ce;
+  border-width: 1px 1px 0 0;
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ot-transfer span:before {
+    content: '';
+    position: absolute;
+    height: 2px;
+    bottom: -1px;
+    left: 0;
+    background: #6cd9be;
+    animation: ot-handoff 0.75s ease-out forwards;
+  }
+  @keyframes ot-handoff {
+    from {
+      width: 0;
+    }
+    to {
+      width: 100%;
+    }
+  }
+  .ot-steps [data-seen='true'] time {
+    animation: ot-signal 0.9s ease-out;
+  }
+  @keyframes ot-signal {
+    from {
+      color: #68f0c3;
+      transform: translateY(4px);
+    }
+    to {
+      transform: none;
+    }
+  }
+}

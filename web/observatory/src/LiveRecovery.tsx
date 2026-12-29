@@ -148,6 +148,30 @@ export function Recovery({
             </div>
           )}
           <ExecutionScale data={data} />
+          {data.attempts.length > 1 && (
+            <div className="ot-transfer">
+              {data.attempts.slice(1).map((a, i) => {
+                const prior = data.attempts[i]
+                const elapsed = prior.released_at
+                  ? instant(a.assigned_at).getTime() - instant(prior.released_at).getTime()
+                  : null
+                const known = elapsed !== null && elapsed >= 0 && a.attempt === prior.attempt + 1
+                return (
+                  <div key={a.execution_id}>
+                    <b>
+                      #{prior.attempt} {prior.worker_id ?? '未知节点'}
+                    </b>
+                    <span>
+                      {known ? '释放后 ' + (elapsed / 1000).toFixed(2) + ' s 重派' : '间隔未确认'}
+                    </span>
+                    <b>
+                      #{a.attempt} {a.worker_id ?? '未知节点'}
+                    </b>
+                  </div>
+                )
+              })}
+            </div>
+          )}
           {data.attempts.length === 0 && <Empty>暂无执行记录</Empty>}
           {data.attempts.map((a) => (
             <div

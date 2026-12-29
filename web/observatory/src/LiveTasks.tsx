@@ -208,7 +208,14 @@ function Inspector({ session, refresh, id }: { id: string } & Connected) {
           历史调度证据
           {records?.storage && (
             <small>
-              {{ redis: 'Redis · 网络共享', host: '同机共享', process: '进程内', disabled: '未启用快照' }[records.storage]}
+              {
+                {
+                  redis: 'Redis · 网络共享',
+                  host: '同机共享',
+                  process: '进程内',
+                  disabled: '未启用快照',
+                }[records.storage]
+              }
             </small>
           )}
         </h3>
