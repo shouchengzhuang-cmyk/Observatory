@@ -43,9 +43,17 @@ Pop-Location
 |专用实例，设置 `$env:OBS_URL='http://127.0.0.1:18892/'`，`npm test`|20 通过，含 1366、1920 与 125% 视口|
 |联合实例 `npx --no-install playwright test --config joint --workers=1`，CPU 实例 `npx --no-install playwright test --config cpu`|2 + 1 通过。Node 提示 FORCE_COLOR 覆盖 NO_COLOR|
 |Mini 的 `uv run python -m scripts.observatory_cpu_check --cpu-dir $env:CONVERGENCE_CPU_DIR --samples 10`|专用目录，超时 503、SSE 取消、模型崩溃、API 异常退出、重启历史及活跃计数回零|
-|依赖检查 `uv audit --locked` 和前端 `npm audit`|Observatory Python 33 项与 npm 未报告已知风险。仓库 Dependabot API 返回 403，未更改设置。无已配置远端工作流|
+|依赖检查 `uv audit --locked` 和前端 `npm audit`|Observatory Python 33 项与 npm 未报告已知风险。仓库 Dependabot API 返回 403，未更改设置。封版标签生成时尚未配置工作流|
 
 首次浏览器验收需可用的 Playwright Chromium。运行前检查 18891/18892 空闲，勿连接已有服务。CI 结果按 GitHub 对应提交查阅。本地包审计不能替代服务器端告警。
+
+## 开发分支持续集成
+
+[工作流](../.github/workflows/ci.yml) 在 push 和 PR 上运行。Ubuntu 检查两份锁文件、Python 单测、uv 与 npm 审计、前端单测及 TypeScript 正式构建。Windows Server 2025 从固定 SHA 检出 Mini，检查两仓算法一致性与 Windows 证据目录权限，再用独立端口运行 Fake 联合测试和实验室浏览器测试。失败时保留截图三天。CI 不下载模型，不验证 CPU 推理或 GPU。
+
+编辑器在 Windows Server 和桌面上的文字栅格化不同。仅 Server 作业设定 `OBS_EDITOR_SNAPSHOT=windows-2025`，两者共享主界面基线和 0.002 差异阈值。出现变化时检查 actual、expected 和 diff，禁止自动覆盖基线。
+
+Mini PR 更新后先核对固定 SHA，再更新工作流并重跑联合测试。封版标签仍对应原始组合。后续开发分支修复了 Windows 管理员会话中新建证据目录的属主问题。若仍有目录被拒，请核对属主与 ACL，不要放宽权限。
 
 ## 排错与边界
 

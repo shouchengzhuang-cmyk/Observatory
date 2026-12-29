@@ -28,7 +28,8 @@ for (const [width, height, scale] of [
     await expect(page).toHaveScreenshot('lab-o1-' + width + '.png', { maxDiffPixelRatio: 0.002 })
     await page.getByRole('button', { name: '编辑场景' }).click()
     await expect(page.getByText('运行仿真', { exact: true })).toBeInViewport()
-    await expect(page).toHaveScreenshot('edit-o1-' + width + '.png', { maxDiffPixelRatio: 0.002 })
+    const editor = process.env.OBS_EDITOR_SNAPSHOT === 'windows-2025' ? 'edit-o1-windows-2025' : 'edit-o1'
+    await expect(page).toHaveScreenshot(`${editor}-${width}.png`, { maxDiffPixelRatio: 0.002 })
     await page.keyboard.press('Escape')
     await page.getByLabel('选择场景').selectOption({label:'B · 双任务并行'})
     await expect(page.locator('.track')).toHaveCount(8)

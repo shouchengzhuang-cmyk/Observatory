@@ -54,13 +54,13 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           repository: shouchengzhuang-cmyk/Mini-AI-Cloud
-          ref: 73ed803eb5baadfb87607c94ac8198fa592c4d1f
+          ref: aa914eba14f5ba0cd31788c85457eb49e84497e3
           path: Convergence-Mini
           persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
         with:
           version: "0.12.5"
-          python-version: "3.14"
+          python-version: "3.12"
           enable-cache: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
@@ -77,31 +77,13 @@ jobs:
         run: npm run build
       - working-directory: Convergence/web/observatory
         run: npx --no-install playwright install chromium
+      - name: Check Windows storage and evidence isolation
+        working-directory: Convergence-Mini
+        run: uv run --locked pytest -q tests/unit/test_observatory_evidence.py
       - name: Start isolated Mini and Lab
         id: start
         working-directory: Convergence
         run: .\Start-Convergence.cmd -NoBrowser
-      - name: Check same-host snapshot storage
-        working-directory: Convergence-Mini
-        run: |
-          @'
-          from pathlib import Path
-          from tempfile import TemporaryDirectory
-          from scheduler.evidence_store import EvidenceStore
-          import win32security as ws
-          import sys
-          print(sys.version)
-          with TemporaryDirectory() as root:
-              cache = EvidenceStore(Path(root), 2, 60)
-              key = "0" * 32
-              try:
-                  cache.put(key, b"sample")
-                  assert cache.read({key}) == {key: b"sample"}
-              except PermissionError:
-                  sd = ws.GetFileSecurity(str(cache.root), ws.OWNER_SECURITY_INFORMATION)
-                  print("Administrators group owns directory:", ws.ConvertSidToStringSid(sd.GetSecurityDescriptorOwner()) == "S-1-5-32-544")
-                  raise
-          '@ | .\.venv\Scripts\python.exe -
       - name: Joint Fake Runtime
         if: "!cancelled() && steps.start.outcome == 'success'"
         working-directory: Convergence/web/observatory
@@ -109,6 +91,8 @@ jobs:
       - name: Lab, live fixtures and visual regression
         if: "!cancelled() && steps.start.outcome == 'success'"
         working-directory: Convergence/web/observatory
+        env:
+          OBS_EDITOR_SNAPSHOT: windows-2025
         run: npm test
       - name: Stop isolated pair
         if: always() && steps.start.outcome == 'success'
