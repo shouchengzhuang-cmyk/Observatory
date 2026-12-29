@@ -8,6 +8,14 @@ Mini-AI-Cloud 的 GPU 调度观察与实验工具。在控制面追踪一次实�
 
 [链路录屏](docs/Trace.mp4) · [跨进程决策、租约恢复与 Gateway 验收](docs/trace.md)
 
+## 本地模型推理
+
+双击 **Start-CPU.cmd**，进入隔离演示 → Gateway → Real CPU。输入问题，按 Ctrl + Enter 发送。右侧的 Fake 探测按钮保留给回归测试。关闭用 **Stop-Convergence.cmd**。首次安装见[联合启动](docs/launch.md)。
+
+[真实 CPU 推理录屏](docs/Real-CPU.mp4) · [第二阶段验收、风险与回退](docs/convergence-ii.md)
+
+![本地 CPU 生成及关联请求](docs/cpu-stream.png)
+
 ## 从这里开始
 
 已准备好本机环境时双击 **Start-Convergence.cmd**，浏览器进入 [Mini](http://127.0.0.1:8891/observatory/)。点击“进入隔离演示”。若首批已完成，点击“提交排队实验”。找到排队中的四卡任务，打开“决策证据”。切到“集群总览”看卡槽释放，或在任务页点“故障重试”查看生命周期和日志。结束时双击 **Stop-Convergence.cmd**。请勿向其他机器开放演示端口。

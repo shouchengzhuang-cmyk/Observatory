@@ -10,8 +10,8 @@
 ## 证据范围
 
 - /api/v1/observatory/workers/{worker_id}/devices 按当前库存读取卡级绑定。全局预留对获授权者可见，仅揭示本项目任务归属。首页卡槽按数量绘制，具体设备以节点详情为准。
-- /api/v1/observatory/tasks/{task_id}/decisions 读取本项目尝试和预留，需要任务与 Worker 两项读权限。默认最近 25 条。单进程可注入 DecisionRecorder。同机多个进程需将 MINI_OBSERVATORY_EVIDENCE_DIR 指向同一受保护的本地绝对路径，并为独立调度器注入使用相同目录的 DecisionRecorder。容量 256 次、保留 900 秒、每次最多 64 台，截断明确标记。进程内模式重启、共享缓存未命中、过期或未启用时仅能读取已有持久化证据，详见 Mini 的 docs/observatory-evidence.md。
-- /api/v1/observatory/tasks/{task_id}/recovery 需要任务与 Worker 读权限。/api/v1/observatory/gateway/traces 需要模型与用量读权限。均按项目过滤。详见[追踪实测](trace.md)。
+- /api/v1/observatory/tasks/{task_id}/decisions 读取本项目尝试和预留，需要任务与 Worker 两项读权限。默认最近 25 条。启用 MINI_OBSERVATORY_EVIDENCE_REDIS=1 会复用已配置的 Redis，优先于共享目录。仅在可信专用 Redis 上启用，持久化取决于 AOF 设置。参见 Mini 的 docs/observatory-redis-evidence.md。单进程可注入 DecisionRecorder。同机多个进程需将 MINI_OBSERVATORY_EVIDENCE_DIR 指向同一受保护的本地绝对路径，并为独立调度器注入使用相同目录的 DecisionRecorder。容量 256 次、保留 900 秒、每次最多 64 台，截断明确标记。进程内模式重启、共享缓存未命中、过期或未启用时仅能读取已有持久化证据，详见 Mini 的 docs/observatory-evidence.md。
+- /api/v1/observatory/tasks/{task_id}/recovery 需要任务与 Worker 读权限。/api/v1/observatory/gateway/traces 需要模型与用量读权限。均按项目过滤。使用独立 MINI_OBSERVATORY_TRACE_URL 启用历史归档，原有实时视图始终只反映当前 API 进程。详见[第二阶段实测](convergence-ii.md)。
 - 轮询按接口分开计时。任务在演示中每 2 秒、通常每 5 秒读取。列表每轮最多 16 页，每页 250 项。部分样本不进负载图。最近 30 次完整样本按采样顺序显示，不插值。不同接口的时间戳可能不同，例如任务已完成而库存仍显示上次预留。断线标过期，重新可见或联网后刷新。身份改变或 401 清理会话，403 清除拒绝数据并阻止本次会话重放该路径。
 
 ## 独立复验

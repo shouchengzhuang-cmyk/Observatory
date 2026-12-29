@@ -1,5 +1,28 @@
 # Convergence · Windows 联合启动
 
+## 本地 CPU 模式
+
+本机已有配套资源时直接运行 `Start-CPU.cmd`。该命令显式开启 --cpu 模式，保留 Fake 探测和任务演示。若原先启动了仅 Fake 的实例，先运行 `Stop-Convergence.cmd`。两个入口共享端口和实例记录，同一时间只支持一个联合演示。已启动 CPU 模式时重复执行常规启动命令会复用该实例。关闭服务会结束本次模型进程，保留模型目录中的 project-id 与 traces.db。CPU 模式请仅用于可信、单用户、回环环境。不要转发端口。
+
+从源码准备时，先按下方常规流程构建。以下 PowerShell 命令在 Convergence 目录运行，构建专用的锁定环境。首次下载模型和推理程序需要联网。运行阶段不需要外部 API。
+
+```powershell
+$env:UV_PROJECT_ENVIRONMENT = Join-Path $PWD 'build/mini-cpu-venv'
+Push-Location ../Convergence-Mini
+try {
+    uv sync --locked
+    if ($LASTEXITCODE) { throw 'Mini sync failed' }
+    & "$env:UV_PROJECT_ENVIRONMENT/Scripts/python.exe" -m scripts.observatory_cpu_setup
+    if ($LASTEXITCODE) { throw 'CPU setup failed' }
+} finally {
+    Pop-Location
+    Remove-Item Env:UV_PROJECT_ENVIRONMENT
+}
+.\Start-CPU.cmd -NoBrowser
+```
+
+启动器优先使用 build/mini-cpu-venv，缺失时使用 Mini 工作树的 .venv。Mini 锁文件更新后重新同步实际使用的环境。模型默认位于 D:\Downloads\observatory-cpu，其他盘符请使用 Mini 的 scripts.observatory_cpu_setup 和 scripts.observatory_demo 的 --cpu-dir 选项。缺失模型时可继续使用 Fake，真实模式不会伪造输出。
+
 ## 打开展示环境
 
 在 `Convergence` 根目录双击 `Start-Convergence.cmd`。启动器先检查本地实验室，再等控制面返回演示标记和就绪状态，随后自动打开 [Mini 控制面](http://127.0.0.1:8891/observatory/)。两个服务在后台运行，无需保留终端。重复启动复用已有的本地实例。
