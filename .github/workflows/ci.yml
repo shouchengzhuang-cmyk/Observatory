@@ -1,0 +1,100 @@
+name: Observatory CI
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: observatory-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          version: "0.12.5"
+          python-version: "3.12"
+          enable-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: uv sync --locked
+      - run: uv run --locked pytest -q -rs
+      - run: uv audit --locked
+      - name: Audit, test and build web
+        working-directory: web/observatory
+        run: |
+          npm ci
+          npm audit
+          npm run test:unit
+          npm run build
+
+  windows-joint:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      CONVERGENCE_ISOLATED: "1"
+      OBS_URL: http://127.0.0.1:18892/
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: Convergence
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: shouchengzhuang-cmyk/Mini-AI-Cloud
+          ref: 73ed803eb5baadfb87607c94ac8198fa592c4d1f
+          path: Convergence-Mini
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          version: "0.12.5"
+          python-version: "3.12"
+          enable-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: uv sync --locked --directory Convergence-Mini
+      - run: uv sync --locked --directory Convergence
+      - name: Verify simulator agreement
+        working-directory: Convergence
+        run: uv run --locked python scripts/check_baselines.py --mini ../Convergence-Mini
+      - working-directory: Convergence/web/observatory
+        run: npm ci
+      - working-directory: Convergence/web/observatory
+        run: npm run build
+      - working-directory: Convergence/web/observatory
+        run: npx --no-install playwright install chromium
+      - name: Start isolated Mini and Lab
+        id: start
+        working-directory: Convergence
+        run: .\Start-Convergence.cmd -NoBrowser
+      - name: Joint Fake Runtime
+        working-directory: Convergence/web/observatory
+        run: npx --no-install playwright test --config joint --workers=1
+      - name: Lab, live fixtures and visual regression
+        working-directory: Convergence/web/observatory
+        run: npm test
+      - name: Stop isolated pair
+        if: always() && steps.start.outcome == 'success'
+        working-directory: Convergence
+        run: .\Stop-Convergence.cmd -NoBrowser
+      - name: Inspect failed screenshots
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: playwright-failures
+          path: Convergence/web/observatory/test-results/**/*.png
+          retention-days: 3
