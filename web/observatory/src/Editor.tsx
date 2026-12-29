@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -519,7 +520,7 @@ export default function Editor({
     [],
   )
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) {
       return
@@ -531,17 +532,11 @@ export default function Editor({
       dialog.showModal()
     }
 
-    const focusTimer = window.requestAnimationFrame(() => {
-      const target = firstInputRef.current
-      if (target) {
-        target.focus()
-      } else {
-        dialog.focus()
-      }
-    })
+    // Finish initial focus before the user can move to a different field.
+    const target = firstInputRef.current ?? dialog
+    target.focus()
 
     return () => {
-      window.cancelAnimationFrame(focusTimer)
       if (dialog.open) {
         dialog.close()
       }

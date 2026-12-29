@@ -73,7 +73,10 @@ test('20次编辑重算与大队列压力', async ({ page }) => {
   await expect(page.locator('.workspace')).toBeVisible()
   for (let i = 1; i <= 20; i++) {
     await page.getByRole('button', { name: '编辑场景' }).click()
-    await page.getByLabel('任务 3 运行时长（秒）').fill(String(i))
+    const duration = page.getByLabel('任务 3 运行时长（秒）')
+    await duration.fill(String(i))
+    await expect(duration).toHaveValue(String(i))
+    await expect(page.getByRole('dialog').getByLabel(/节点数/)).toHaveValue('2')
     const [response] = await Promise.all([
       page.waitForResponse('**/lab/v1/compare'),
       page.getByRole('button', { name: '运行仿真' }).click(),
