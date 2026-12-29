@@ -45,7 +45,7 @@ export default function Waterfall({
   useEffect(() => {
     const el = boxRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const sync = (n: number) => setW(Math.max(480, Math.min(1100, Math.floor(n))))
+    const sync = (n: number) => setW(Math.max(480, Math.floor(n)))
     sync(el.clientWidth || 840)
     const ro = new ResizeObserver((es) => {
       if (es[0]) sync(es[0].contentRect.width)
@@ -112,7 +112,7 @@ export default function Waterfall({
   const active = activeIdx !== null ? (rows[activeIdx] ?? null) : null
   const longest = longestIdx >= 0 ? rows[longestIdx] : null
   const labelW = w < 620 ? 116 : 154,
-    statW = w < 620 ? 124 : 158
+    statW = w < 620 ? 124 : w > 1100 ? 195 : 158
   const trackX = labelW + 8,
     trackW = Math.max(180, w - labelW - statW - 16)
   const dataBottom = TOP_H + Math.max(1, rows.length) * ROW_H

@@ -1,6 +1,6 @@
 .ow-wf {
   width: 100%;
-  max-width: 1100px;
+  container-type: inline-size;
   overflow-x: auto;
   background: #0b1117;
   color: #dbe7f3;
@@ -266,4 +266,21 @@
 .ow-head {
   stroke: #57f8db;
   stroke-width: 2;
+}
+@container (min-width: 1100px) {
+  .ow-lbl {
+    font-size: 14px;
+  }
+  .ow-stat {
+    font-size: 13px;
+    fill: #c0d3e4;
+  }
+  .ow-tick {
+    font-size: 12px;
+  }
+  .ow-bar-top,
+  .ow-play,
+  .ow-foot {
+    font-size: 14px;
+  }
 }
