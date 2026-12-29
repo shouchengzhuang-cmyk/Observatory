@@ -162,6 +162,9 @@ type Records = {
     memory_mb: number
     gpu_count: number
     allocation_authority: string
+    requested_vendor?: string | null
+    plugin_observed_at?: string | null
+    plugin_device_count?: number | null
   }>
 }
 const outcomes: Record<string, string> = {
@@ -337,9 +340,20 @@ function Inspector({ session, refresh, id }: { id: string } & Connected) {
             {r.worker_id} · 执行 {r.execution_id.slice(0, 8)}
           </strong>
           <p>
-            {r.gpu_count} GPU · {r.cpu_millicores}m CPU · {r.memory_mb} MiB ·{' '}
-            {r.allocation_authority}
+            {r.gpu_count} {r.requested_vendor === 'huawei-ascend' ? 'NPU' : 'GPU'} ·{' '}
+            {r.cpu_millicores}m CPU · {r.memory_mb} MiB · {r.allocation_authority}
           </p>
+          {r.gpu_count > 0 && (
+            <p>
+              {r.allocation_authority === 'kubernetes_device_plugin'
+                ? r.plugin_observed_at &&
+                  Number.isFinite(Date.parse(r.plugin_observed_at)) &&
+                  r.plugin_device_count === r.gpu_count
+                  ? '插件上报 ' + r.plugin_device_count + ' 张 · ' + dateTime(r.plugin_observed_at)
+                  : '无完整插件分配证据'
+                : '逻辑预留 · 不证明容器实际绑定'}
+            </p>
+          )}
           <small>
             {dateTime(r.created_at)} 预留 →{' '}
             {r.released_at
