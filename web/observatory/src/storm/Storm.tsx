@@ -73,21 +73,29 @@ export default function Storm() {
     [events],
   )
   const position = replay && index >= 0 ? Math.min(index, track.length - 1) : track.length - 1
-  const past = replay && index >= 0 && position < track.length - 1
-  const sample = replay && index >= 0 ? track[position]?.sample : run?.sample
+  const past = replay && index >= 0 && track.length > 0
+  const sample = past ? track[position]?.sample : run?.sample
   const visible = useMemo(
     () => (past ? events.filter((e) => e.seq <= track[position].seq) : events),
     [past, position, track, events],
   )
   const target = sample?.replicas.find((r) => r.replica_id === focus) ?? sample?.replicas[0]
 
+  const commandable = run?.status === 'running' && !offline && !busy
+  const released = run?.consistency?.released as
+    { ok?: boolean; active_leases?: number } | undefined
+  const cleared =
+    !past &&
+    !running &&
+    released?.ok === true &&
+    released.active_leases === 0 &&
+    run?.consistency?.live_processes === 0
   const armed =
     injection &&
     injection.run === runId &&
     injection.worker === target?.worker_id &&
     injection.replica === target?.replica_id &&
-    running &&
-    !offline
+    commandable
   function switchTo(s?: Snapshot) {
     open(undefined)
     generation.current++
@@ -377,15 +385,19 @@ export default function Storm() {
                   {draft.pattern === 'atlas' ? 'PAI 衍生' : '合成负载'} · 仿真
                 </span>
               </div>
-              <span className="st-status" data-active={running && !offline}>
-                {status}
-                {sample ? ' · ' + seconds(sample.elapsed_ms) : ''}
-              </span>
+              <div>
+                {past && <button onClick={() => seek(-1)}>返回结果</button>}
+                <span className="st-status" data-active={running && !offline}>
+                  {status}
+                  {sample ? ' · ' + seconds(sample.elapsed_ms) : ''}
+                </span>
+              </div>
             </div>
             {run ? <MetricsStrip sample={sample} /> : <PlanStats config={draft} />}
             <div className="st-grid">
               <div className="st-visuals">
                 <Topology
+                  released={cleared}
                   windowRows={track.slice(Math.max(0, position - 35), position + 1)}
                   sample={sample}
                   config={draft}
@@ -402,6 +414,7 @@ export default function Storm() {
                     {running && (
                       <>
                         <select
+                          disabled={!commandable}
                           aria-label="调整每节点副本"
                           value={scale}
                           onChange={(e) => resize(+e.target.value)}
@@ -415,14 +428,14 @@ export default function Storm() {
                             ))}
                         </select>
                         <button
-                          disabled={busy}
+                          disabled={!commandable}
                           onClick={() => action({ action: 'scale', replicas: scale })}
                         >
                           扩缩容
                         </button>
                         <button
                           className="st-danger"
-                          disabled={busy || !catalog.faults.length}
+                          disabled={!commandable || !catalog.faults.length}
                           onClick={() => {
                             arm({
                               run: run!.run_id,

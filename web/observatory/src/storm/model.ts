@@ -154,6 +154,12 @@ export const states: Record<string, string> = {
   lease: '租约',
   scale: '扩缩容',
   consistency: '一致性',
+  baseline: '基线',
+  engine: '引擎',
+  gateway: '网关',
+  replica: '副本',
+  action: '操作',
+  released: '已回收',
 }
 export const active = (s?: Summary) =>
   !!s && ['running', 'starting', 'paused', 'stopping'].includes(s.status)

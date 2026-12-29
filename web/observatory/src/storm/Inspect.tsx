@@ -1,3 +1,4 @@
+import { PairTrend } from './PairTrend'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ListFilter, Search, X } from 'lucide-react'
 import {
@@ -101,7 +102,7 @@ function AtlasChart({ atlas }: { atlas: NonNullable<Snapshot['atlas']> }) {
   return (
     <>
       <p>
-        工作负载为转换数据。推理 Token 为合成参数，不是原始作业测量。时间范围 0 至 {seconds(end)}。
+        推理 Token 为合成参数。竖线为到达，黄色为等待，绿色为执行。时间范围 0 至 {seconds(end)}。
       </p>
       <div className="st-jobs">
         {atlas.jobs.map((j, i) => (
@@ -375,6 +376,11 @@ export function Compare({ runs, initial }: { runs: Summary[]; initial?: [string,
               ? '负载摘要一致 · 仍需核对故障与运行环境'
               : '负载不同 · 仅并列展示，不能归因于策略'}
           </p>
+          <PairTrend
+            key={data.left.run_id + ':' + data.right.run_id}
+            left={data.left.run_id}
+            right={data.right.run_id}
+          />
           <table>
             <thead>
               <tr>
@@ -412,7 +418,60 @@ export function Compare({ runs, initial }: { runs: Summary[]; initial?: [string,
   )
 }
 
+function Consistency({ data }: { data: Snapshot['consistency'] }) {
+  if (!data) return <p>当前无一致性结论</p>
+  const final = data.final as Record<string, unknown> | undefined
+  const released = data.released as Record<string, unknown> | undefined
+  const n = (x: unknown) => (typeof x === 'number' ? fmt(x, 0) : '—')
+  return (
+    <>
+      <div className="st-audit">
+        <span>
+          一致性<b>{data.ok === true ? '通过' : data.ok === false ? '未通过' : '—'}</b>
+        </span>
+        <span>
+          唯一请求 / 计划
+          <b>
+            {n(data.unique_requests)} / {n(data.planned)}
+          </b>
+        </span>
+        <span>
+          已恢复 / 注入
+          <b>
+            {n(data.recovered)} / {n(data.injected)}
+          </b>
+        </span>
+        <span>
+          释放前后租约
+          <b>
+            {n(final?.active_leases)} → {n(released?.active_leases)}
+          </b>
+        </span>
+        <span>
+          残留进程<b>{n(data.live_processes)}</b>
+        </span>
+      </div>
+      <p>
+        请求总数 {n(data.unique_requests)} · 计费行 {n(released?.usage_rows)} · 清理异常{' '}
+        {Array.isArray(data.cleanup_errors) ? data.cleanup_errors.length : n(data.cleanup_errors)} ·
+        遥测异常 {n(data.telemetry_errors)}
+      </p>
+      {Array.isArray(data.cleanup_errors) && data.cleanup_errors.length > 0 && (
+        <p role="alert">清理失败 · {data.cleanup_errors.map(String).join(' / ')}</p>
+      )}
+      {data.ok === false && (
+        <p role="alert">核验未通过，请检查完成数量、活跃租约、请求与清理记录。</p>
+      )}
+      <details>
+        <summary>清理前后核对记录</summary>
+        <pre>{safeJson(data)}</pre>
+      </details>
+    </>
+  )
+}
+
 export function Report({ run }: { run: Snapshot }) {
+  const origin = run.atlas?.provenance as Record<string, unknown> | undefined
   return (
     <>
       <p>
@@ -438,16 +497,25 @@ export function Report({ run }: { run: Snapshot }) {
         )}
       </div>
       <h3>执行一致性</h3>
-      <pre>{run.consistency ? safeJson(run.consistency) : '当前无一致性结论'}</pre>
+      {run.error && <p role="alert">{run.error}</p>}
+      <Consistency data={run.consistency} />
       {run.atlas && (
         <>
           <h3>PAI · {run.atlas.source}</h3>
+          {typeof origin?.attribution === 'string' && (
+            <p>
+              {origin.attribution} · {String(origin.license ?? '')} · 经筛选与时间转换
+            </p>
+          )}
           <AtlasChart atlas={run.atlas} />
-          <pre>
-            {safeJson(run.atlas.provenance)}
-            {'\n'}
-            {safeJson(run.atlas.summary)}
-          </pre>
+          <details>
+            <summary>转换、排除与数据来源</summary>
+            <pre>
+              {safeJson(run.atlas.provenance)}
+              {'\n'}
+              {safeJson(run.atlas.summary)}
+            </pre>
+          </details>
           <table>
             <thead>
               <tr>

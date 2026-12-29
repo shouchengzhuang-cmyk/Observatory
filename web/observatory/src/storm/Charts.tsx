@@ -21,12 +21,14 @@ import {
 } from './model'
 
 export function Topology({
+  released,
   windowRows,
   sample,
   config,
   focus,
   select,
 }: {
+  released: boolean
   windowRows: Track[]
   sample?: Sample
   config: Config
@@ -55,6 +57,7 @@ export function Topology({
         )}
       </div>
       <div className="st-map" data-many={ids.length > 3}>
+        {sample && !ids.length && <p>{released ? '本轮资源已回收' : '未收到副本读数'}</p>}
         {ids.map((worker, i) => {
           const replicas = rows.filter((r) => r.worker_id === worker)
           return (
@@ -78,7 +81,7 @@ export function Topology({
                   type="button"
                   className="st-replica"
                   key={r.replica_id}
-                  data-state={r.status}
+                  data-state={released && r.status === 'offline' ? 'released' : r.status}
                   data-impaired={r.faults.length > 0}
                   aria-pressed={focus === r.replica_id}
                   onClick={() => select(r.replica_id)}
@@ -93,7 +96,8 @@ export function Topology({
                   }
                 >
                   <span>
-                    <b>{r.replica_id}</b> {states[r.status] ?? r.status}
+                    <b>{r.replica_id}</b>{' '}
+                    {released && r.status === 'offline' ? '已回收' : (states[r.status] ?? r.status)}
                   </span>
                   <span
                     className="st-cells"
@@ -174,7 +178,7 @@ export function Topology({
         <i />
         满载
         <i />
-        故障 / 离线<span>逻辑资源 · 非 GPU 实测</span>
+        故障 / 离线<span>{released && '回收已核验 · '}逻辑资源 · 非 GPU 实测</span>
       </div>
     </section>
   )
@@ -221,6 +225,8 @@ function value(s: Sample, k: Metric) {
   }[k]
 }
 function Graph({
+  hover,
+  onSeek,
   track,
   metric,
   end,
@@ -229,10 +235,23 @@ function Graph({
 }: {
   track: Track[]
   metric: Metric
+  hover: (n?: number) => void
+  onSeek?: (n: number) => void
   end: number
   selected: number
   events: Entry[]
 }) {
+  function nearest(el: SVGSVGElement, clientX: number) {
+    const r = el.getBoundingClientRect()
+    const stamp = ((clientX - r.left) / r.width) * end
+    return track.reduce(
+      (i, v, j) =>
+        Math.abs(v.sample.elapsed_ms - stamp) < Math.abs(track[i].sample.elapsed_ms - stamp)
+          ? j
+          : i,
+      0,
+    )
+  }
   const max = track.reduce((v, t) => Math.max(v, value(t.sample, metric) ?? 0), 0)
   const x = (at: number) => (at * 650) / end
   const points: string[] = []
@@ -257,6 +276,9 @@ function Graph({
       </div>
       <svg
         viewBox="0 0 650 68"
+        onPointerMove={(e) => hover(nearest(e.currentTarget, e.clientX))}
+        onPointerLeave={() => hover(undefined)}
+        onClick={(e) => onSeek?.(nearest(e.currentTarget, e.clientX))}
         preserveAspectRatio="none"
         role="img"
         aria-label={lines[metric] + ' 采样趋势'}
@@ -308,6 +330,8 @@ export function Charts({
   seek: (n: number) => void
   replay: boolean
 }) {
+  const [pointer, hover] = useState<number>()
+  const point = pointer ?? index
   const [metric, choose] = useState<Metric>('latency')
   const [playing, play] = useState(false),
     [speed, rate] = useState(1)
@@ -339,7 +363,12 @@ export function Charts({
       <div className="st-line">
         <h2>
           <Activity />
-          累计趋势
+          累计趋势{' '}
+          {track[point] && (
+            <small>
+              · {pointer != null ? '指向' : '采样'} {seconds(track[point].sample.elapsed_ms)}
+            </small>
+          )}
         </h2>
         <select
           aria-label="趋势指标"
@@ -365,8 +394,24 @@ export function Charts({
         </div>
       ) : (
         <>
-          <Graph track={track} selected={index} end={end} metric="rps" events={markers} />
-          <Graph track={track} selected={index} end={end} metric={metric} events={markers} />
+          <Graph
+            track={track}
+            selected={point}
+            hover={hover}
+            onSeek={replay ? jump : undefined}
+            end={end}
+            metric="rps"
+            events={markers}
+          />
+          <Graph
+            track={track}
+            selected={point}
+            hover={hover}
+            onSeek={replay ? jump : undefined}
+            end={end}
+            metric={metric}
+            events={markers}
+          />
           <div className="st-line st-axis">
             <small>0 s</small>
             <small>橙线 注入　绿线 恢复　·　按采样时刻</small>
@@ -387,7 +432,9 @@ export function Charts({
                     data-recovery={e.kind === 'recovery'}
                   >
                     <b>{seconds(e.at_ms)}</b>
-                    {states[e.kind]} {String(e.detail.replica_id ?? e.detail.worker_id ?? '')}{' '}
+                    {states[e.kind]}{' '}
+                    {e.detail.kind ? (faultNames[e.detail.kind as Fault] ?? '') : ''}{' '}
+                    {String(e.detail.replica_id ?? e.detail.worker_id ?? '')}{' '}
                     {typeof value === 'number' ? fmt(value) + ' ms' : ''}
                   </button>
                 )
