@@ -26,6 +26,21 @@ npm run build
 .\node_modules\.bin\playwright.cmd test e2e/live.spec.ts --workers=1
 ```
 
+## 跨进程归档与浏览器复验
+
+准备同级目录中的 O6 Mini 和 Observatory，使用已安装开发依赖的 Mini 虚拟环境、Observatory 前端依赖与 Playwright Chromium。在 Observatory 仓库根执行以下命令。若目录布局不同，可将 `OBS_MINI_ROOT` 与 `OBS_MINI_PYTHON` 分别设为 Mini 仓库和对应 Python 解释器的绝对路径。
+
+```powershell
+Set-Location web/observatory
+npm run build
+if ($LASTEXITCODE) { throw 'build failed' }
+npx --no-install playwright test --config history --workers=1
+```
+
+`scripts/o6_history.py` 在临时目录启动两个先后运行的 Python 进程。第一个进程调用真实调度器建立预留，运行 62 次 Mini 采集器并通过 ASGI 读取设备清单和两页归档。第二个进程复用同一份 SQLite 控制面与归档，不补采。两轮均检查跨项目预留隔离。Playwright 逐页比较两次响应，分别在全新 Chromium 上下文打开构建产物，检查任务关联、缺测点、分页和首点定位。截图 `before.png` 与 `after.png` 位于 `build/o6-history-proof/` 的测试子目录。
+
+厂商发现与 NVML 读数由替身提供。仅临时数据库内的测试卡标为物理设备，用于覆盖真实接口分支。登录、项目、节点列表和其他无关请求由夹具提供，设备与历史响应逐条取自上述 ASGI 请求。页面使用全拦截的随机回环地址，无需启动服务或提供凭据。此项验证软件归档链路，不覆盖厂商硬件、实际登录或网络传输。
+
 ## 完整联合复验
 
 独立检出两个开发分支为相邻的 `Convergence-Mini`、`Convergence`。按 README 准备锁定环境和前端后，在后者根目录的 PowerShell 运行。测试前确认隔离端口 18891 和 18892 空闲。
