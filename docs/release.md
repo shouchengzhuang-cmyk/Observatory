@@ -1,5 +1,7 @@
 # Convergence II · CPU 联合版 0.3.1
 
+此页保留历史命令和测试基线。[当前版本与验证入口](final.md)。
+
 [一页简介、技术总结与答辩](defense.md) · [架构与八张技术图](architecture.md) · [性能与原始数据](benchmark.md) · [实机录像](Real-CPU.mp4) · [截图](cpu-stream.png) · [Mini 的调度、安全、恢复与部署](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/blob/v0.7.1/docs/convergence-release.md)
 
 ## 版本与兼容性

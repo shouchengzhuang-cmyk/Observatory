@@ -268,24 +268,15 @@ export function Fleet({ workers }: { workers: Worker[] }) {
   )
 }
 
+import { DeviceArchive } from './DeviceHistoryArchive'
+import { capacityOnly, DeviceHistory, type DeviceSample } from './DeviceHistory'
+import './DeviceHistory.css'
 type Devices = {
   worker_id: string
   inventory_generation: number
   inventory_updated_at: string
   truncated: boolean
-  items: Array<{
-    device_index: number
-    vendor: string
-    accelerator_kind: string
-    model: string
-    health: string
-    fake: boolean
-    memory_total_mb: number
-    memory_free_mb: number | null
-    last_seen_at: string
-    reserved: boolean
-    task_id: string | null
-  }>
+  items: DeviceSample[]
 }
 export function NodeDetail({
   node,
@@ -353,7 +344,23 @@ export function NodeDetail({
             </p>
             <div className="ol-devices">
               {current.items.map((d) => (
-                <article key={d.vendor + '-' + d.device_index} data-used={d.reserved}>
+                <article
+                  key={[
+                    session.project.id,
+                    node.id,
+                    node.worker_session_id,
+                    d.vendor,
+                    d.device_key ?? d.device_index,
+                    d.model,
+                    d.fake,
+                    d.accelerator_kind,
+                    d.kubernetes_resource_name,
+                    d.kubernetes_node_name,
+                    d.compute_arch,
+                    JSON.stringify(d.capabilities),
+                  ].join('/')}
+                  data-used={d.reserved}
+                >
                   <div className="ol-heading">
                     <Cpu />
                     <b>
@@ -362,11 +369,22 @@ export function NodeDetail({
                     <Badge value={d.health} />
                   </div>
                   <p>
-                    {d.vendor} · {d.accelerator_kind} · {d.fake ? 'Fake 库存' : '设备上报'}
+                    {d.vendor} · {d.accelerator_kind} ·{' '}
+                    {d.fake ? 'Fake 库存' : capacityOnly(d) ? '插件容量槽' : '设备上报'}
                   </p>
                   <small>
-                    显存空闲 {d.memory_free_mb ?? '—'} / {d.memory_total_mb} MiB ·{' '}
-                    {time(d.last_seen_at)}
+                    {capacityOnly(d) ? (
+                      <>
+                        声明容量 {d.memory_total_mb > 0 ? d.memory_total_mb + ' MiB' : '未知'} ·
+                        显存占用未知
+                      </>
+                    ) : (
+                      <>
+                        显存空闲 {d.memory_free_mb ?? '—'} / {d.memory_total_mb} MiB
+                      </>
+                    )}
+                    <br />
+                    库存采集 {dateTime(d.last_seen_at)}
                   </small>
                   {d.task_id ? (
                     <button className="ol-link" onClick={() => openTask(d.task_id!)}>
@@ -375,6 +393,17 @@ export function NodeDetail({
                     </button>
                   ) : (
                     <p>{d.reserved ? '已预留 · 无可见关联任务' : '无设备级预留'}</p>
+                  )}
+                  {devices.stamp && !capacityOnly(d) && (
+                    <DeviceHistory device={d} stamp={devices.stamp} stale={!!devices.error} />
+                  )}
+                  {d.device_key && !d.fake && !capacityOnly(d) && (
+                    <DeviceArchive
+                      session={session}
+                      worker={node.id}
+                      device={d}
+                      deviceKey={d.device_key}
+                    />
                   )}
                 </article>
               ))}

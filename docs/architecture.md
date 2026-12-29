@@ -1,4 +1,4 @@
-# Convergence II · 架构与决策路径
+# Observatory 0.4.0 · 架构与决策路径
 
 图中 PG 是常规部署的事实源。联合单机演示使用隔离内存 SQLite 与 FakeRedis。实验室通过独立 Python 模拟器复算，不向集群下发任务。
 
@@ -10,6 +10,13 @@ flowchart TD
     UI --> Lab["独立 FastAPI 实验室与调度模拟器"]
     Client["客户端与同源控制台"] --> API["FastAPI 控制面 API 与推理网关"]
     API --> PG["PostgreSQL 业务数据库"]
+    Device["可选设备采集进程"] --> History["设备时序 · 私有同机 SQLite"]
+    API -->|项目与角色过滤| History
+    UI --> Storm["STORM 独立回环服务"]
+    Storm --> Journal["每轮独立的 SQLite 事件日志"]
+    Storm --> Bridge["内存实验账本 · Mini 调度与 Gateway"]
+    Bridge --> Proxy["独占回环代理"]
+    Proxy --> Fleet["模拟副本 · 内建或 llm-d"]
     API --> RedisEv["Redis 共享调度证据（可选）"]
     API --> TraceDB["独立归档库 observatory_trace_v1（可选）"]
 

@@ -1,8 +1,24 @@
 # Observatory · Convergence
 
+## Observatory 0.4.0 × Mini AI Cloud 0.8.0
+
+在同一屏上配置虚拟节点、注入故障、追踪单次请求、回放已记录的采样，再按相同负载比较策略。Mini 负责服务放置、Gateway 和租约。推理为本地仿真，PAI 样本提供作业需求与到达节奏。设备页可在启用采集器时回查已有设备采样。真实 GPU/NPU 未验证。
+
+[进入演练和查看完整记录](docs/storm.md) · [交互、字段和回放规则](docs/storm-ui.md) · [Mini 服务端](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/blob/v0.8.0/docs/storm.md)
+
+准备好两个仓库后，在 Windows 本目录运行 `.\Storm.cmd demo -Preset 09`。用 `.\Storm.cmd stop` 停止实验服务。
+
+![STORM 实测延迟注入和路由事件](docs/storm-media/latency.png)
+
+从 [Release](https://github.com/shouchengzhuang-cmyk/Observatory/releases/tag/v0.4.0) 获取联合包并核对 SHA-256。在新的 Windows 目录解压，运行 `.\SETUP.cmd`，再从包根运行 `.\STORM.cmd start`。停止用 `.\STORM.cmd stop`。初次安装需要 uv、Python 3.12 和依赖源或事先准备的完整缓存。
+
+[联合安装、演示与回退](docs/final.md) · [设备证据与历史](docs/o6-devices.md) · [变更记录](CHANGELOG.md)
+
+## 调度实验室与控制台
+
 [Observatory CI](https://github.com/shouchengzhuang-cmyk/Observatory/actions/workflows/ci.yml) · [联合门禁和复验](docs/release.md#开发分支持续集成)
 
-[0.3.1 联合版启动与回退](docs/release.md) · [系统架构](docs/architecture.md) · [性能数据](docs/benchmark.md) · [演示及答辩](docs/defense.md)
+[0.3.1 历史验收](docs/release.md) · [系统架构](docs/architecture.md) · [性能数据](docs/benchmark.md) · [演示及答辩](docs/defense.md)
 
 Mini-AI-Cloud 的 GPU 调度观察与实验工具。在控制面追踪一次实际调度，在实验室对同一组任务比较 Binpack、Spread 和 Fit。
 
@@ -32,8 +48,8 @@ Mini-AI-Cloud 的 GPU 调度观察与实验工具。在控制面追踪一次实�
 
 |工作树|职责与复验入口|
 |---|---|
-|Observatory，convergence/trace，基于 frozen/o1|React、独立 FastAPI、轨迹回放、同构仿真与 [指标定义](docs/observatory-engine.md)。[构建](docs/launch.md)生成带清单的单一前端包|
-|Mini，convergence/mini-trace，基于 frozen/mini-o1|原生挂载、API 权限、调度与 Worker。生产默认关闭。[接入说明](docs/observatory-live.md)|
+|Observatory v0.4.0|React、独立 FastAPI、轨迹回放、同构仿真与 [指标定义](docs/observatory-engine.md)。[构建](docs/launch.md)生成带清单的单一前端包|
+|Mini v0.8.0|原生挂载、API 权限、调度与 Worker。生产默认关闭。[接入说明](docs/observatory-live.md)|
 |GPU Scheduler Lab，fdd3afa|独立异构研究引擎。文件交接，未修改主线。Mini X0 导出器来自独立分支 16fe012|
 
 C0 稳定分支为 frozen/c0。O1 不再向 Mini 复制前端源码或套用 C0 补丁。Mini 不加载实验室 Python 包。Observatory 的实验引擎独立演进，Mini 原有模拟器保留，[差分检查](docs/baselines.md)防止基线静默漂移。两份代码仍需维护，变更基础规则时配对复算。

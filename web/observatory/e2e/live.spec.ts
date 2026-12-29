@@ -11,6 +11,40 @@ const now = '2026-11-08T14:23:36Z'
 const taskId = 'task-347ab'
 const project = 'project-1'
 const worker = 'test-gpu-n01'
+const archiveKey = '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const archiveRows = (key: string, first: number, count: number) =>
+  Array.from({ length: count }, (_, i) => {
+    const seq = first + i
+    const observed_at = new Date(Date.parse(now) + seq * 3000).toISOString()
+    return {
+      seq,
+      observed_at,
+      device: {
+        device_key: key,
+        device_index: 0,
+        vendor: 'nvidia',
+        accelerator_kind: 'gpu',
+        model: 'TEST-CARD',
+        health: 'healthy',
+        fake: false,
+        memory_total_mb: 8192,
+        memory_free_mb: Math.round(3300 + Math.sin(seq / 3.2) * 1100 + (seq % 5) * 100),
+        last_seen_at: observed_at,
+        reserved: seq % 5 === 0,
+        task_id: seq % 5 === 0 ? '92decc21-a' : null,
+        telemetry:
+          seq % 7 === 0
+            ? null
+            : {
+                source: 'nvml',
+                sampled_at: observed_at,
+                temperature_c: 54,
+                power_w: 124,
+                utilization_pct: Math.round(46 + Math.cos(seq / 2.4) * 30 + (seq % 4) * 3),
+              },
+      },
+    }
+  })
 const job = {
   id: taskId,
   project_id: project,
@@ -114,6 +148,11 @@ async function setup(page: Page, role = 'owner', demo = false, idle = false) {
     snapshot: true,
     large: false,
     idle,
+    sample: 0,
+    deviceKey: undefined as string | undefined,
+    capacity: false,
+    archive: 'local',
+    archiveQueries: [] as string[],
     stalled: false,
     requests: [] as string[],
     errors: [] as string[],
@@ -221,6 +260,26 @@ async function setup(page: Page, role = 'owner', demo = false, idle = false) {
           },
         ],
       })
+    if (path.endsWith('/history')) {
+      state.archiveQueries.push(url.search)
+      const key = state.deviceKey!
+      if (state.archive === 'legacy') return send({}, 404)
+      if (state.archive === 'forbidden') return send({}, 403)
+      const older = url.searchParams.has('before')
+      const items =
+        state.archive === 'local' || state.archive === 'wrong' || state.archive === 'unordered'
+          ? archiveRows(key, older ? 1 : 11, older ? 10 : 30)
+          : []
+      if (state.archive === 'unordered') items.reverse()
+      if (state.archive === 'wrong') items[0].device.device_key = 'other'
+      return send({
+        worker_id: worker,
+        device_key: key,
+        storage: ['disabled', 'unavailable'].includes(state.archive) ? state.archive : 'local',
+        items,
+        next_before: older || !items.length ? null : 11,
+      })
+    }
     if (path.endsWith('/devices'))
       return send({
         worker_id: worker,
@@ -228,13 +287,23 @@ async function setup(page: Page, role = 'owner', demo = false, idle = false) {
         items: [
           {
             device_index: 0,
+            device_key: state.deviceKey,
+            kubernetes_resource_name: state.capacity ? 'nvidia.com/gpu' : null,
             vendor: 'nvidia',
             accelerator_kind: 'gpu',
             model: 'TEST-CARD',
-            health: 'healthy',
-            fake: true,
+            health: state.capacity
+              ? 'inventory-only'
+              : state.sample === 2
+                ? 'unhealthy'
+                : 'healthy',
+            fake: state.sample === 0,
+            telemetry:
+              state.sample === 1
+                ? { source: 'nvml', sampled_at: now, utilization_pct: 42, power_w: 91 }
+                : null,
             memory_total_mb: 4096,
-            memory_free_mb: 0,
+            memory_free_mb: state.capacity ? 4096 : state.sample === 2 ? 2048 : 0,
             last_seen_at: now,
             reserved: true,
             task_id: taskId,
@@ -311,7 +380,7 @@ test('device, decision, missing evidence, lifecycle and service links', async ({
   const state = await setup(page)
   await page.locator('.ol-node').first().click()
   await expect(page.getByText(/TEST-CARD/)).toBeVisible()
-  await page.locator('.ol-devices button').click()
+  await page.locator('.ol-devices button.ol-link').click()
   await expect(page.locator('.ol-detail li')).toHaveCount(1)
   expect(state.requests.some((path) => path.endsWith('/logs'))).toBeFalsy()
   await button(page, '决策证据').click()
@@ -417,5 +486,180 @@ test('idle project reports zero peak without nonzero bars', async ({ page }) => 
   const state = await setup(page, 'owner', false, true)
   await expect(page.locator('.ol-history small')).toContainText('峰值 0')
   await expect(page.locator('.ol-sample').first()).toHaveAttribute('height', '0')
+  expect(state.errors).toEqual([])
+})
+
+test('device history keeps absent telemetry separate from zero and Fake', async ({
+  page,
+}, testInfo) => {
+  const state = await setup(page)
+  state.sample = 1
+  await page.locator('.ol-node').first().click()
+  const chart = page.locator('.odh-root')
+  await expect(chart).toContainText('42%')
+  await chart.press('Home')
+  await expect(chart).not.toContainText('历史 1/1')
+  state.sample = 2
+  await button(page, '刷新').click()
+  await expect(chart).toContainText('健康 healthy→unhealthy')
+  await expect(chart).toContainText('无厂商遥测')
+  await expect(chart).toContainText('50%')
+  expect((await chart.locator('svg').boundingBox())!.width).toBeGreaterThan(150)
+  await chart.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: testInfo.outputPath('device-history.png') })
+  await chart.press('Home')
+  await expect(chart).toContainText('历史')
+  await expect(chart).toContainText('91W')
+  await chart.press('End')
+  state.sample = 0
+  await button(page, '刷新').click()
+  await expect(chart).toContainText('模拟')
+  await expect(chart).not.toContainText('91W')
+  await expect(chart.locator('input')).toHaveAttribute('max', '0')
+  expect(state.errors).toEqual([])
+})
+
+test('capacity-only slots and non-physical inventory never offer archived readings', async ({
+  page,
+}) => {
+  const state = await setup(page)
+  state.deviceKey = archiveKey
+  await page.locator('.ol-node').first().click()
+  const devices = page.locator('.ol-devices')
+  await expect(devices).toContainText('Fake 库存')
+  await expect(button(page, '历史回放')).toHaveCount(0)
+  state.sample = 1
+  state.capacity = true
+  await button(page, '刷新').click()
+  await expect(devices).toContainText('声明容量 4096 MiB')
+  await expect(devices).toContainText('显存占用未知')
+  await expect(devices).toContainText('库存采集')
+  await expect(devices).not.toContainText(/显存空闲|显存占用 0%|NVML|91W/)
+  await expect(button(page, '历史回放')).toHaveCount(0)
+  state.capacity = false
+  state.deviceKey = undefined
+  await button(page, '刷新').click()
+  await expect(devices).toContainText('91W')
+  await expect(button(page, '历史回放')).toHaveCount(0)
+  expect(state.archiveQueries).toEqual([])
+  expect(state.errors).toEqual([])
+})
+
+test('device archive playback keeps live data separate and paginates by exclusive sequence', async ({
+  page,
+}, testInfo) => {
+  const state = await setup(page)
+  state.deviceKey = archiveKey
+  state.sample = 1
+  await page.locator('.ol-node').first().click()
+  await expect(button(page, '历史回放')).toBeVisible()
+  expect(state.archiveQueries).toEqual([])
+  await button(page, '历史回放').click()
+  const dialog = page.getByRole('dialog', { name: '设备历史回放' })
+  await expect(dialog).toContainText('观测 #40')
+  await expect(dialog).toContainText('任务 #92decc21')
+  await expect(dialog).toContainText('NVML')
+  await page.screenshot({ path: testInfo.outputPath('archive-desktop.png') })
+  const slider = page.getByLabel('归档样本位置')
+  await slider.press('Home')
+  await expect(dialog).toContainText('观测 #11')
+  await expect(dialog).toContainText('当时无本项目可见预留')
+  await page.getByLabel('回放速度').selectOption('4')
+  await button(page, '播放').click()
+  await expect(slider).not.toHaveValue('0')
+  await button(page, '暂停').click()
+  await slider.press('Home')
+  for (let i = 0; i < 3; i++) await button(page, '下一条采样').click()
+  await expect(dialog).toContainText('观测 #14')
+  await expect(dialog).toContainText('此时点无可用读数')
+  await expect(dialog).not.toContainText('124 W')
+  await button(page, '更早一页').click()
+  await expect(dialog).toContainText('观测 #10')
+  await expect(button(page, '更早一页')).toBeDisabled()
+  expect(state.archiveQueries).toEqual(['?limit=60', '?limit=60&before=11'])
+  await button(page, '返回最近页').click()
+  await expect(dialog).toContainText('观测 #40')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.screenshot({ path: testInfo.outputPath('archive-mobile.png') })
+  expect(await dialog.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('.odh-root')).toContainText('91W')
+  expect(state.errors).toEqual([])
+})
+
+test('device archive handles old APIs, missing records, bad ordering and mismatched identity', async ({
+  page,
+}, testInfo) => {
+  const state = await setup(page)
+  state.deviceKey = archiveKey
+  state.sample = 1
+  await page.locator('.ol-node').first().click()
+  state.archive = 'legacy'
+  await button(page, '历史回放').click()
+  const dialog = page.getByRole('dialog', { name: '设备历史回放' })
+  await expect(dialog).toContainText('当前 Mini 可能不支持此接口')
+  for (const [kind, text] of [
+    ['disabled', '未启用设备历史'],
+    ['empty', '暂无历史采样'],
+    ['unavailable', '历史存储暂不可用'],
+    ['wrong', '设备身份或顺序不一致'],
+    ['unordered', '设备身份或顺序不一致'],
+  ]) {
+    state.archive = kind
+    await button(page, '重新读取').click()
+    await expect(dialog).toContainText(text)
+    await expect(dialog.locator('input')).toHaveCount(0)
+  }
+  await page.screenshot({ path: testInfo.outputPath('archive-invalid.png') })
+  state.archive = 'local'
+  await button(page, '重新读取').click()
+  await expect(dialog).toContainText('观测 #40')
+  state.archive = 'forbidden'
+  await button(page, '刷新归档').click()
+  await expect(dialog).toContainText('权限受限')
+  await expect(button(page, '重新读取')).toHaveCount(0)
+  await expect(dialog).not.toContainText('观测 #40')
+  await button(page, '关闭历史回放').click()
+  expect(state.errors).toEqual([])
+})
+
+test('stale archive request does not cross device replacement', async ({ page }) => {
+  const state = await setup(page)
+  state.sample = 1
+  state.deviceKey = archiveKey
+  let unblock!: () => void
+  const held = new Promise<void>((resolve) => {
+    unblock = resolve
+  })
+  await page.route('**/devices/' + archiveKey + '/history?*', async (route) => {
+    await held
+    await route.fulfill({
+      json: {
+        worker_id: worker,
+        device_key: archiveKey,
+        storage: 'local',
+        items: archiveRows(archiveKey, 88, 1),
+        next_before: null,
+      },
+    })
+  })
+  await page.locator('.ol-node').first().click()
+  const pending = page.waitForRequest((req) => req.url().includes(archiveKey + '/history?'))
+  await button(page, '历史回放').click()
+  await pending
+  await expect(page.getByText('正在读取设备历史…')).toBeVisible()
+  await button(page, '关闭历史回放').click()
+  state.deviceKey = '22222222-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  state.sample = 2
+  await button(page, '刷新').click()
+  await expect(page.locator('.odh-root')).toContainText('50%')
+  await button(page, '历史回放').click()
+  const dialog = page.getByRole('dialog', { name: '设备历史回放' })
+  await expect(dialog).toContainText('观测 #40')
+  unblock()
+  await button(page, '上一条采样').click()
+  await expect(dialog).toContainText('观测 #39')
+  await expect(dialog).not.toContainText('观测 #88')
   expect(state.errors).toEqual([])
 })

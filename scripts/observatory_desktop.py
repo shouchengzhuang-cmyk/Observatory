@@ -58,6 +58,8 @@ def serve(port: int) -> None:
             ws="none",
             loop="asyncio",
             access_log=False,
+            # A client may never finish uploading. Leave time for the 15s stop handshake.
+            timeout_graceful_shutdown=5,
             log_level="warning",
         )
     )
