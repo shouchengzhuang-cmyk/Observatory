@@ -1,0 +1,12 @@
+diff --git a/api/main.py b/api/main.py
+index f833be7..a4366fc 100644
+--- a/api/main.py
++++ b/api/main.py
+@@ -14,2 +14,3 @@ from api.errors import REQUEST_ID_HEADER, register_exception_handlers
+ from api.middleware import RequestBodyLimitMiddleware
++from api.observatory_live import install_observatory
+ from api.openapi import install_openapi_contract
+@@ -362,2 +363,3 @@ def create_app(
+     install_workbench(app)
++    install_observatory(app)
+     install_openapi_contract(app)
