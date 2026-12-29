@@ -114,6 +114,7 @@ async function setup(page: Page, role = 'owner', demo = false, idle = false) {
     snapshot: true,
     large: false,
     idle,
+    sample: 0,
     stalled: false,
     requests: [] as string[],
     errors: [] as string[],
@@ -231,10 +232,14 @@ async function setup(page: Page, role = 'owner', demo = false, idle = false) {
             vendor: 'nvidia',
             accelerator_kind: 'gpu',
             model: 'TEST-CARD',
-            health: 'healthy',
-            fake: true,
+            health: state.sample === 2 ? 'unhealthy' : 'healthy',
+            fake: state.sample === 0,
+            telemetry:
+              state.sample === 1
+                ? { source: 'nvml', sampled_at: now, utilization_pct: 42, power_w: 91 }
+                : null,
             memory_total_mb: 4096,
-            memory_free_mb: 0,
+            memory_free_mb: state.sample === 2 ? 2048 : 0,
             last_seen_at: now,
             reserved: true,
             task_id: taskId,
@@ -417,5 +422,35 @@ test('idle project reports zero peak without nonzero bars', async ({ page }) => 
   const state = await setup(page, 'owner', false, true)
   await expect(page.locator('.ol-history small')).toContainText('峰值 0')
   await expect(page.locator('.ol-sample').first()).toHaveAttribute('height', '0')
+  expect(state.errors).toEqual([])
+})
+
+test('device history keeps absent telemetry separate from zero and Fake', async ({
+  page,
+}, testInfo) => {
+  const state = await setup(page)
+  state.sample = 1
+  await page.locator('.ol-node').first().click()
+  const chart = page.locator('.odh-root')
+  await expect(chart).toContainText('42%')
+  await chart.press('Home')
+  await expect(chart).not.toContainText('历史 1/1')
+  state.sample = 2
+  await button(page, '刷新').click()
+  await expect(chart).toContainText('健康 healthy→unhealthy')
+  await expect(chart).toContainText('无厂商遥测')
+  await expect(chart).toContainText('50%')
+  expect((await chart.locator('svg').boundingBox())!.width).toBeGreaterThan(150)
+  await chart.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: testInfo.outputPath('device-history.png') })
+  await chart.press('Home')
+  await expect(chart).toContainText('历史')
+  await expect(chart).toContainText('91W')
+  await chart.press('End')
+  state.sample = 0
+  await button(page, '刷新').click()
+  await expect(chart).toContainText('模拟')
+  await expect(chart).not.toContainText('91W')
+  await expect(chart.locator('input')).toHaveAttribute('max', '0')
   expect(state.errors).toEqual([])
 })

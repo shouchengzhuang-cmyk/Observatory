@@ -9,6 +9,12 @@ test('two Workers, blocked queue, cancellation, release and retry', async ({ pag
   await button('进入隔离演示').click()
   await expect(page.locator('.ol-node').filter({ hasText: /demo-node-[12]/ })).toHaveCount(2)
   await expect(page.locator('.ol-cards i[data-used=true]')).toHaveCount(0, { timeout: 40000 })
+  await page.locator('.ol-node').filter({ hasText: 'demo-node-1' }).first().click()
+  const device = page.locator('.odh-root').first()
+  await expect(device).toContainText('模拟')
+  await expect(device).toContainText('无厂商遥测')
+  await expect(device.locator('svg')).toBeVisible()
+  await button('集群总览').click()
   const submit = page.waitForResponse('**/observatory-demo/submit')
   await button('提交排队实验').click()
   const ids: string[] = (await (await submit).json()).task_ids

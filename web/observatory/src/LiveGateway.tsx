@@ -19,6 +19,12 @@ import './LiveTrace.css'
 
 export type Trace = {
   runtime?: string
+  gpu_admission?: {
+    verified_at: string
+    device_count: number
+    occupied_device_count: number
+    source: string
+  } | null
   request_id: string
   started_at: string
   path: string
@@ -112,10 +118,10 @@ export function GatewayPanel({
     setFilter('')
     select('')
     try {
-      const response = await session.post<{ request_id: string | null; status_code: number }>(
-        'observatory-demo/probe',
-        { scenario },
-      )
+      const response = await session.post<{
+        request_id: string | null
+        status_code: number
+      }>('observatory-demo/probe', { scenario })
       if (response.request_id) select(response.request_id)
       else notify('HTTP ' + response.status_code + ' · 未返回请求标识，无法关联记录')
     } catch (e) {
@@ -367,12 +373,31 @@ export function GatewayPanel({
                 )}
               </div>
               <div>
-                副本<b title={item.replica_id ?? ''}>{short(item.replica_id)}</b>
+                副本
+                <b title={item.replica_id ?? ''}>{short(item.replica_id)}</b>
               </div>
               <div>
                 Tokens<b>{item.total_tokens ?? '—'}</b>
               </div>
             </div>
+            {item.gpu_admission?.source === 'docker_cuda_vllm' &&
+            (!item.vendor || item.vendor === 'nvidia') &&
+            item.runtime !== 'fake' &&
+            item.runtime !== 'real_cpu' &&
+            Number.isSafeInteger(item.gpu_admission.device_count) &&
+            item.gpu_admission.device_count > 0 &&
+            item.gpu_admission.device_count === item.gpu_admission.occupied_device_count &&
+            Number.isFinite(Date.parse(item.gpu_admission.verified_at)) ? (
+              <p className="ot-notes">
+                CUDA 启动核验 · vLLM 占用 {item.gpu_admission.occupied_device_count}/
+                {item.gpu_admission.device_count} 卡 · {time(item.gpu_admission.verified_at)} ·
+                不代表单请求用量
+              </p>
+            ) : (
+              item.vendor &&
+              item.runtime !== 'fake' &&
+              item.runtime !== 'real_cpu' && <p>无硬件绑定证据</p>
+            )}
             {item.error_code && (
               <p className="ot-error">
                 <CircleAlert size={15} />
