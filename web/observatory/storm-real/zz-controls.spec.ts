@@ -57,7 +57,8 @@ test('isolated STORM · scale, pause, resume and verify an early stop', async ({
   await expect(ready).toHaveCount(4)
   const paused = await submit('暂停', actions)
   expect(paused.status).toBe('paused')
-  await expect(status).toContainText('已暂停')
+  await expect(status).toContainText('暂停中')
+  await expect(page.locator('.st-clock [role=status]')).toContainText('已暂停发压')
   await expect(button('扩缩容')).toBeDisabled()
   await waitForSnapshot(
     (s) =>
