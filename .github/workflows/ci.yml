@@ -60,7 +60,7 @@ jobs:
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
         with:
           version: "0.12.5"
-          python-version: "3.12"
+          python-version: "3.14"
           enable-cache: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
@@ -81,10 +81,33 @@ jobs:
         id: start
         working-directory: Convergence
         run: .\Start-Convergence.cmd -NoBrowser
+      - name: Check same-host snapshot storage
+        working-directory: Convergence-Mini
+        run: |
+          @'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from scheduler.evidence_store import EvidenceStore
+          import win32security as ws
+          import sys
+          print(sys.version)
+          with TemporaryDirectory() as root:
+              cache = EvidenceStore(Path(root), 2, 60)
+              key = "0" * 32
+              try:
+                  cache.put(key, b"sample")
+                  assert cache.read({key}) == {key: b"sample"}
+              except PermissionError:
+                  sd = ws.GetFileSecurity(str(cache.root), ws.OWNER_SECURITY_INFORMATION)
+                  print("Administrators group owns directory:", ws.ConvertSidToStringSid(sd.GetSecurityDescriptorOwner()) == "S-1-5-32-544")
+                  raise
+          '@ | .\.venv\Scripts\python.exe -
       - name: Joint Fake Runtime
+        if: "!cancelled() && steps.start.outcome == 'success'"
         working-directory: Convergence/web/observatory
         run: npx --no-install playwright test --config joint --workers=1
       - name: Lab, live fixtures and visual regression
+        if: "!cancelled() && steps.start.outcome == 'success'"
         working-directory: Convergence/web/observatory
         run: npm test
       - name: Stop isolated pair
