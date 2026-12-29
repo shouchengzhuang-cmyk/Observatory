@@ -65,6 +65,7 @@ export default function Storm() {
     form = useRef<HTMLFormElement>(null)
   const [link, trace] = useState<Jump>()
   const [historic, historyMode] = useState(false)
+  const [viewVersion, resetPanels] = useState(0)
   const runId = run?.run_id
   const running = active(run)
   const replay = !!run && !running && loaded
@@ -85,14 +86,7 @@ export default function Storm() {
   const target = sample?.replicas.find((r) => r.replica_id === focus) ?? sample?.replicas[0]
 
   const commandable = run?.status === 'running' && !offline && !busy
-  const released = run?.consistency?.released as
-    { ok?: boolean; active_leases?: number } | undefined
-  const cleared =
-    !past &&
-    !running &&
-    released?.ok === true &&
-    released.active_leases === 0 &&
-    run?.consistency?.live_processes === 0
+  const cleared = !past && !running && run?.consistency?.cleared === true
   const armed =
     injection &&
     injection.run === runId &&
@@ -100,10 +94,11 @@ export default function Storm() {
     injection.replica === target?.replica_id &&
     commandable
   function switchTo(s?: Snapshot, archived = false) {
+    arm(undefined)
     trace(undefined)
     historyMode(archived)
     open(undefined)
-    generation.current++
+    resetPanels(++generation.current)
     cursor.current = 0
     append([])
     done(false)
@@ -409,10 +404,10 @@ export default function Storm() {
             ) : (
               <PlanStats config={draft} />
             )}
-            <div className="st-grid">
+            {/* Reset heatmap, playback and trace even when reopening the same archived run. */}
+            <div className="st-grid" key={viewVersion}>
               <div className="st-visuals">
                 <Topology
-                  key={runId}
                   jump={trace}
                   recent={running && !offline ? events : []}
                   released={cleared}
@@ -472,7 +467,6 @@ export default function Storm() {
                 )}
                 {run ? (
                   <Charts
-                    key={runId}
                     track={track}
                     events={events}
                     index={position}
@@ -484,7 +478,7 @@ export default function Storm() {
                 )}
               </div>
               {run ? (
-                <Timeline link={link} key={runId} run={run} events={visible} onFocus={select} />
+                <Timeline link={link} run={run} events={visible} onFocus={select} />
               ) : (
                 <Library
                   catalog={catalog}

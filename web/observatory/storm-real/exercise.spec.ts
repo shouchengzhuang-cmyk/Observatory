@@ -9,6 +9,16 @@ test('isolated STORM · fault, recovery, replay, sequential policies, PAI and ev
 }, info) => {
   const origin = new URL(baseURL!).origin
   const errors: string[] = []
+  page.on('console', (msg) => {
+    if (/same key|duplicate key|unique .?key.? prop/i.test(msg.text()))
+      errors.push('duplicate React key')
+  })
+  async function singleWorkspace() {
+    await expect(page.locator('.st-topology')).toHaveCount(1)
+    await expect(page.locator('.st-curves')).toHaveCount(1)
+    await expect(page.locator('.st-events')).toHaveCount(1)
+    expect(errors).toEqual([])
+  }
   const created: Snapshot[] = []
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const capture = (name: string) =>
@@ -43,6 +53,8 @@ test('isolated STORM · fault, recovery, replay, sequential policies, PAI and ev
     }
     expect(data.run.preset).toBe(preset)
     expect(data.run.consistency?.ok).toBe(true)
+    expect(data.run.consistency?.cleared).toBe(true)
+    await singleWorkspace()
     expect(data.run.metrics.ok).toBeGreaterThan(0)
     expect(data.events.filter((e) => e.kind === 'request')).toHaveLength(data.load.length)
     expect(data.events.every((e, i) => e.seq === i + 1)).toBe(true)
@@ -104,6 +116,7 @@ test('isolated STORM · fault, recovery, replay, sequential policies, PAI and ev
   expect(created[1].load_hash).toBe(created[2].load_hash)
   await dialog.getByLabel('对照趋势').selectOption({ label: '端到端 P95 ms' })
   await dialog.locator('.st-pair svg').hover()
+  await singleWorkspace()
   await capture('05-compare')
   await button('关闭').click()
   await page.getByLabel('实验预设').selectOption('08')
@@ -153,6 +166,8 @@ test('isolated STORM · fault, recovery, replay, sequential policies, PAI and ev
   await expect(page.getByLabel('筛选事件')).toHaveValue(String(request.detail.request_id))
   await expect(page.locator('.st-detail')).toContainText(String(request.detail.trace_id))
   await expect(page.locator('.st-metrics')).toContainText('首 Token · 非流式—')
+  await singleWorkspace()
+  await expect(page.locator('.st-rps svg')).toBeInViewport()
   await capture('06-linked')
   await page.reload()
   await button('历史').click()
@@ -162,6 +177,7 @@ test('isolated STORM · fault, recovery, replay, sequential policies, PAI and ev
     .click()
   await expect(button('回放')).toBeEnabled()
   await expect(page.locator('.st-run')).toContainText('历史记录')
+  await singleWorkspace()
   await button('热力图').click()
   await expect(page.locator('.st-status')).toContainText('已完成')
   for (const [width, height] of [
@@ -176,6 +192,7 @@ test('isolated STORM · fault, recovery, replay, sequential policies, PAI and ev
     await capture('07-history-' + width)
   }
   expect(created.map((r) => r.preset)).toEqual(['01', '07', '07', '08'])
+  await singleWorkspace()
   await button('热力图').click()
   await page.getByLabel('采样位置').press('Home')
   await button('历史').click()

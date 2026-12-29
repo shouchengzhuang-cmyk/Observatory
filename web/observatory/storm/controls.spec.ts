@@ -117,6 +117,10 @@ async function setup(page: Page) {
       },
     })
   }
+  page.on('console', (msg) => {
+    if (/same key|duplicate key|unique .?key.? prop/i.test(msg.text()))
+      errors.push('duplicate React key')
+  })
   page.on('pageerror', (e) => errors.push(e.name))
   await page.route('**/*', async (route) => {
     const req = route.request(),
@@ -401,4 +405,49 @@ test('fixture · reduced-motion event focus and compact heatmap', async ({ page 
   await expect(page.locator('.st-map')).toBeHidden()
   await button(page, '热力图').click()
   await expect(page.locator('.st-map')).toBeVisible()
+})
+test('fixture · one workspace after A/B and PAI; archived release requires cleared', async ({
+  page,
+}) => {
+  const { state, runs, errors } = await setup(page)
+  state.complete = true
+  await page.getByLabel('实验预设').selectOption('07')
+  await button(page, '顺序运行 A/B').click()
+  await expect(page.getByRole('dialog')).toContainText('负载摘要一致')
+  await button(page, '关闭').click()
+  await expect(page.locator('.st-topology')).toHaveCount(1)
+  await button(page, '热力图').click()
+  await page.getByLabel('筛选事件').fill('req-7')
+  await page.getByLabel('实验预设').selectOption('08')
+  await button(page, '启动演练').click()
+  await expect(button(page, '回放')).toBeEnabled()
+  await expect(page.getByLabel('筛选事件')).toHaveValue('')
+  await expect(button(page, '热力图')).toHaveAttribute('aria-pressed', 'false')
+  await button(page, '报告与导出').click()
+  await button(page, '追踪合成请求 req-18 ↗').click()
+  await expect(page.locator('.st-topology')).toHaveCount(1)
+  await expect(page.locator('.st-curves')).toHaveCount(1)
+  await expect(page.locator('.st-rps svg')).toBeInViewport()
+  const archived = runs[0]
+  archived.sample.replicas[0].status = 'offline'
+  for (const cleared of [false, undefined, true]) {
+    archived.consistency = {
+      cleared,
+      ok: false,
+      live_processes: 0,
+      cleanup_errors: cleared === false ? ['TimeoutError'] : [],
+      released: { ok: true, active_leases: 0, active_requests: cleared === false ? 1 : 0 },
+    }
+    await button(page, '历史').click()
+    await page
+      .locator('.st-history button')
+      .filter({ hasText: archived.run_id.slice(-6) })
+      .click()
+    await expect(button(page, '回放')).toBeEnabled()
+    await expect(page.locator('.st-topology')).toHaveCount(1)
+    await expect(page.locator('.st-replica').first()).toContainText(cleared ? '已回收' : '离线')
+    await expect(page.getByText(/回收已核验/)).toHaveCount(cleared ? 1 : 0)
+    await expect(page.getByLabel('筛选事件')).toHaveValue('')
+  }
+  expect(errors).toEqual([])
 })

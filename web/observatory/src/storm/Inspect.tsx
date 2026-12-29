@@ -416,7 +416,8 @@ function Consistency({ data }: { data: Snapshot['consistency'] }) {
         </span>
       </div>
       <p>
-        请求总数 {n(data.unique_requests)} · 计费行 {n(released?.usage_rows)} · 清理异常{' '}
+        资源回收 {data.cleared === true ? '已核验' : data.cleared === false ? '未通过' : '未核验'} ·
+        残留请求 {n(released?.active_requests)} · 计费行 {n(released?.usage_rows)} · 清理异常{' '}
         {Array.isArray(data.cleanup_errors) ? data.cleanup_errors.length : n(data.cleanup_errors)} ·
         遥测异常 {n(data.telemetry_errors)}
       </p>
