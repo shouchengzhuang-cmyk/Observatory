@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           repository: shouchengzhuang-cmyk/Mini-AI-Cloud
-          ref: bb1ade67389d657b17fcfb8ecac32b1246f64f06
+          ref: c3e19a343a6b89b8ce18fd577bd46df5cde1c5cb
           path: Convergence-Mini
           persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
@@ -98,10 +98,36 @@ jobs:
         if: always() && steps.start.outcome == 'success'
         working-directory: Convergence
         run: .\Stop-Convergence.cmd -NoBrowser
+      - name: STORM UI contracts and event playback
+        working-directory: Convergence/web/observatory
+        run: npx --no-install playwright test --config storm --workers=1
+      - name: STORM live control, failover, export, A/B and PAI
+        timeout-minutes: 8
+        working-directory: Convergence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $address = .\Storm.cmd start -NoBrowser
+            if ($LASTEXITCODE -ne 0) { throw 'STORM did not start' }
+            $env:STORM_URL = ($address | Select-Object -Last 1).Trim()
+            Push-Location web/observatory
+            try {
+              npx --no-install playwright test --config storm-real --workers=1
+              if ($LASTEXITCODE -ne 0) { throw 'Live STORM drill failed' }
+            } finally {
+              Pop-Location
+            }
+          } finally {
+            .\Storm.cmd stop -NoBrowser
+            if ($LASTEXITCODE -ne 0) { throw 'STORM did not stop' }
+          }
       - name: Inspect failed screenshots
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: playwright-failures
-          path: Convergence/web/observatory/test-results/**/*.png
+          path: |
+            Convergence/web/observatory/test-results/**/*.png
+            Convergence/build/storm-real/**/*.png
           retention-days: 3
