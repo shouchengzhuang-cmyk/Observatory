@@ -1,5 +1,17 @@
 # Observatory · Convergence
 
+## STORM 推理实验台 · 开发分支
+
+在同一屏上配置虚拟节点、注入故障、追踪单次请求、回放已记录的采样，再按相同负载比较策略。Mini 负责服务放置、Gateway 和租约。推理为本地仿真，PAI 样本提供作业需求与到达节奏。稳定版 v0.3.1 保持独立。
+
+[进入演练和查看完整记录](docs/storm.md) · [交互、字段和回放规则](docs/storm-ui.md) · [Mini 服务端](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/blob/storm/platform/docs/storm.md)
+
+准备好两个仓库后，在 Windows 本目录运行 `.\Storm.cmd demo -Preset 09`。用 `.\Storm.cmd stop` 停止实验服务。
+
+![STORM 实测延迟注入和路由事件](docs/storm-media/latency.png)
+
+## Convergence II 稳定版
+
 [Observatory CI](https://github.com/shouchengzhuang-cmyk/Observatory/actions/workflows/ci.yml) · [联合门禁和复验](docs/release.md#开发分支持续集成)
 
 [0.3.1 联合版启动与回退](docs/release.md) · [系统架构](docs/architecture.md) · [性能数据](docs/benchmark.md) · [演示及答辩](docs/defense.md)
