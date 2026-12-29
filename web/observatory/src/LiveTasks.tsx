@@ -138,7 +138,7 @@ type Snapshot = {
   }
 }
 type Records = {
-  storage?: 'process' | 'disabled' | 'host'
+  storage?: 'process' | 'disabled' | 'host' | 'redis'
   task_id: string
   truncated: boolean
   items: Array<{
@@ -208,7 +208,7 @@ function Inspector({ session, refresh, id }: { id: string } & Connected) {
           历史调度证据
           {records?.storage && (
             <small>
-              {{ host: '同机共享', process: '进程内', disabled: '未启用快照' }[records.storage]}
+              {{ redis: 'Redis · 网络共享', host: '同机共享', process: '进程内', disabled: '未启用快照' }[records.storage]}
             </small>
           )}
         </h3>
