@@ -158,7 +158,9 @@ export const failure = (e: unknown) => {
   if (e.status === 429) return '请求受限，稍后重试'
   return e.message
 }
-type Post = { scenario: 'batch' | 'retry' | 'single' } | Record<string, never>
+export type Post =
+  | { scenario: 'batch' | 'retry' | 'single' | 'lease' | 'stream' | 'normal' | 'missing' }
+  | Record<string, never>
 const lists = ['api/v1/tasks', 'api/v1/workers', 'api/v1/services']
 export async function request<T>(
   path: string,
@@ -192,6 +194,30 @@ export async function request<T>(
     !Number.isInteger(body.pagination?.total)
   )
     throw Error('Invalid page')
+  if (
+    endpoint.endsWith('/gateway/traces') &&
+    (!Array.isArray(body.items) ||
+      body.items.some(
+        (t: { request_id?: string; events?: { stage: string; elapsed_ms: number }[] }) =>
+          !t?.request_id ||
+          !Array.isArray(t.events) ||
+          t.events.some((e) => !e || typeof e.stage !== 'string' || !Number.isFinite(e.elapsed_ms)),
+      ))
+  )
+    throw Error('Invalid gateway trace')
+  if (
+    endpoint.endsWith('/recovery') &&
+    (typeof body.status !== 'string' ||
+      !['attempts', 'events', 'outbox', 'gaps'].every((k) => Array.isArray(body[k])) ||
+      (body.demo_check != null &&
+        (typeof body.demo_check.execution_id !== 'string' ||
+          !Number.isFinite(Date.parse(body.demo_check.checked_at)) ||
+          typeof body.demo_check.renewal_accepted !== 'boolean' ||
+          typeof body.demo_check.completion_accepted !== 'boolean')) ||
+      body.attempts.some((a: { execution_id: string }) => !a?.execution_id) ||
+      body.outbox.some((o: { id: string }) => !o?.id))
+  )
+    throw Error('Invalid recovery evidence')
   if (endpoint.endsWith('/timeline') && !Array.isArray(body.events)) throw Error('Invalid timeline')
   if (endpoint.endsWith('/scheduling') && !body.rejections) throw Error('Invalid scheduling')
   if (endpoint.endsWith('/logs') && !Array.isArray(body.logs)) throw Error('Invalid logs')

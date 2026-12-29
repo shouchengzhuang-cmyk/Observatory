@@ -1,3 +1,4 @@
+import { Recovery } from './LiveRecovery'
 import { useState } from 'react'
 import {
   ArrowUpRight,
@@ -137,6 +138,7 @@ type Snapshot = {
   }
 }
 type Records = {
+  storage?: 'process' | 'disabled' | 'host'
   task_id: string
   truncated: boolean
   items: Array<{
@@ -204,6 +206,11 @@ function Inspector({ session, refresh, id }: { id: string } & Connected) {
         <h3>
           <GitBranch />
           历史调度证据
+          {records?.storage && (
+            <small>
+              {{ host: '同机共享', process: '进程内', disabled: '未启用快照' }[records.storage]}
+            </small>
+          )}
         </h3>
         <Fresh feed={feed} />
       </header>
@@ -357,6 +364,7 @@ export function TaskDetail({
   Pick<Select, 'openNode'>) {
   const [showLogs, setShowLogs] = useState(false)
   const [inspect, setInspect] = useState(false)
+  const [recover, setRecover] = useState(false)
   const path = 'api/v1/tasks/' + encodeURIComponent(task.id)
   const scheduling = useFeed<Decision>(session, path + '/scheduling', refresh, 2500)
   const timeline = useFeed<Timeline>(session, path + '/timeline', refresh, 2500)
@@ -493,6 +501,12 @@ export function TaskDetail({
             {inspect ? '收起决策证据' : '决策证据'}
           </button>
         )}
+        {access && (
+          <button aria-expanded={recover} onClick={() => setRecover(!recover)}>
+            <History />
+            {recover ? '收起恢复链' : '恢复链'}
+          </button>
+        )}
         <button onClick={() => setShowLogs(!showLogs)} aria-expanded={showLogs}>
           <Terminal />
           {showLogs ? '收起并清除日志' : '按需读取日志'}
@@ -503,6 +517,15 @@ export function TaskDetail({
           </button>
         )}
       </div>
+      {access && recover && (
+        <Recovery
+          listStatus={task.status}
+          key={task.id}
+          id={task.id}
+          refresh={refresh}
+          session={session}
+        />
+      )}
       {showLogs && <Logs session={session} refresh={refresh} path={path} task={task.id} />}
       {access && inspect && <Inspector session={session} refresh={refresh} id={task.id} />}
       <header>

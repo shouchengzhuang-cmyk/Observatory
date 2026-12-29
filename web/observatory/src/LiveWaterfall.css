@@ -1,0 +1,269 @@
+.ow-wf {
+  width: 100%;
+  max-width: 1100px;
+  overflow-x: auto;
+  background: #0b1117;
+  color: #dbe7f3;
+  border: 1px solid #1c2a38;
+  border-radius: 10px;
+  font:
+    12px/1.4 ui-sans-serif,
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+.ow-inner {
+  min-width: 480px;
+}
+.ow-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #182532;
+  background: #0e1620;
+  flex-wrap: wrap;
+}
+.ow-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ow-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #14202d;
+  border: 1px solid #223447;
+  color: #c3d4e6;
+  font-variant-numeric: tabular-nums;
+}
+.ow-chip-chunk {
+  border-color: rgba(89, 225, 192, 0.45);
+  color: #59e1c0;
+  background: rgba(89, 225, 192, 0.08);
+}
+.ow-chip-token {
+  border-color: rgba(255, 189, 101, 0.5);
+  color: #ffbd65;
+  background: rgba(255, 189, 101, 0.1);
+}
+.ow-btn {
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 189, 101, 0.48);
+  background: rgba(255, 189, 101, 0.1);
+  color: #ffbd65;
+  font: inherit;
+  font-weight: 600;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.ow-btn:hover:not(:disabled),
+.ow-btn:focus-visible:not(:disabled) {
+  background: rgba(255, 189, 101, 0.2);
+  border-color: #ffbd65;
+  outline: none;
+}
+.ow-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  border-color: #263748;
+  color: #7f96ac;
+  background: transparent;
+}
+.ow-svg {
+  display: block;
+  user-select: none;
+}
+.ow-grid {
+  stroke: #182431;
+  stroke-width: 1;
+}
+.ow-axis {
+  stroke: #27384a;
+  stroke-width: 1;
+}
+.ow-tick {
+  fill: #7f95ab;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.ow-ref-chunk {
+  stroke: #59e1c0;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.65;
+}
+.ow-ref-token {
+  stroke: #ffbd65;
+  stroke-width: 1;
+  stroke-dasharray: 5 2 1 2;
+  opacity: 0.75;
+}
+.ow-ref-lbl {
+  font-size: 10px;
+  font-weight: 600;
+}
+.ow-c-chunk {
+  fill: #59e1c0;
+}
+.ow-c-token {
+  fill: #ffbd65;
+}
+.ow-empty {
+  fill: #7f95ab;
+  font-size: 12px;
+}
+.ow-bg {
+  fill: transparent;
+  transition: fill 0.12s;
+}
+.ow-bg-alt {
+  fill: rgba(255, 255, 255, 0.018);
+}
+.ow-row {
+  cursor: pointer;
+  outline: none;
+}
+.ow-row:hover .ow-bg,
+.ow-row-on .ow-bg {
+  fill: rgba(89, 225, 192, 0.09);
+}
+.ow-row:focus-visible .ow-bg {
+  fill: rgba(255, 189, 101, 0.13);
+  stroke: #ffbd65;
+  stroke-width: 1;
+}
+.ow-lbl {
+  fill: #dbe7f3;
+  font-size: 12px;
+  font-weight: 500;
+}
+.ow-stat {
+  fill: #9fb4c9;
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.ow-bar {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: ow-grow 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ow-ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ow-pulse 2.2s ease-in-out 3;
+}
+.ow-guide {
+  animation: ow-fade 0.12s ease-out both;
+}
+.ow-pill {
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+}
+.ow-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 6px 10px;
+  border-top: 1px solid #182532;
+  background: #0e1620;
+  color: #b8cbe0;
+  font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+}
+.ow-foot-k {
+  color: #59e1c0;
+  font-weight: 600;
+}
+.ow-foot-d {
+  color: #ffbd65;
+  word-break: break-all;
+}
+.ow-foot-m {
+  color: #7890a7;
+}
+@keyframes ow-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes ow-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.38);
+    opacity: 0.25;
+  }
+}
+@keyframes ow-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ow-bar,
+  .ow-ping,
+  .ow-guide {
+    animation: none;
+  }
+  .ow-btn,
+  .ow-bg {
+    transition: none;
+  }
+}
+.ow-play,
+.ot-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  color: #b1c7dc;
+  background: #101b28;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.ow-play input[type='range'] {
+  flex: 1;
+  min-width: 80px;
+  accent-color: #59e1c0;
+  cursor: pointer;
+  width: auto;
+  padding: 0;
+}
+.ow-play span {
+  min-width: 150px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ow-play button {
+  color: #59e1c0;
+  border: 1px solid #2c635f;
+  background: #102c32;
+  padding: 5px 10px;
+  min-width: 78px;
+  cursor: pointer;
+}
+.ow-play button:hover {
+  background: #184047;
+}
+.ow-head {
+  stroke: #57f8db;
+  stroke-width: 2;
+}

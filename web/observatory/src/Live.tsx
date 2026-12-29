@@ -55,6 +55,8 @@ import {
 } from './LivePanels'
 import { Tasks, TaskDetail } from './LiveTasks'
 import './Live.css'
+import { GatewayPanel } from './LiveGateway'
+import type { Post } from './LiveData'
 function HealthStrip({ refresh }: { refresh: number }) {
   const live = useFeed<Health>(null, 'livez', refresh)
   const ready = useFeed<Health>(null, 'readyz', refresh)
@@ -134,6 +136,7 @@ const sections = {
   nodes: { label: '节点', icon: Server },
   tasks: { label: '任务', icon: ClipboardList },
   services: { label: '服务与配额', icon: Boxes },
+  gateway: { label: 'Gateway', icon: Activity },
 }
 type Section = keyof typeof sections
 type WorkspaceProps = Connected & {
@@ -255,7 +258,7 @@ function Workspace({
     setTask('')
     go('tasks')
   }
-  async function act(action: 'batch' | 'single' | 'retry' | 'cancel') {
+  async function act(action: 'batch' | 'single' | 'retry' | 'lease' | 'cancel') {
     if (!session.isolated || busy) return
     setBusy(true)
     setNotice('')
@@ -389,6 +392,13 @@ function Workspace({
             <button disabled={busy} onClick={() => act('retry')}>
               故障重试
             </button>
+            <button
+              disabled={busy}
+              onClick={() => act('lease')}
+              title="仅将新建 Fake 任务的首次租约提前到期"
+            >
+              租约过期
+            </button>
             <button disabled={busy} onClick={() => act('single')}>
               单卡任务
             </button>
@@ -506,6 +516,14 @@ function Workspace({
             </Empty>
           )}
         </div>
+      )}
+      {section === 'gateway' && (
+        <GatewayPanel
+          session={session}
+          refresh={refresh}
+          openService={openService}
+          services={services}
+        />
       )}
       {section === 'services' && (
         <div className="ol-split">
@@ -642,11 +660,7 @@ export default function Live({ onBack }: { onBack: () => void }) {
       if (!project.id || identity.project_id !== project.id) throw new ReadError(403)
       // A refused endpoint stays blocked until explicit reauthentication.
       const forbidden = new Set<string>()
-      async function access<T>(
-        path: string,
-        readSignal: AbortSignal,
-        data?: { scenario: 'batch' | 'retry' | 'single' } | Record<string, never>,
-      ) {
+      async function access<T>(path: string, readSignal: AbortSignal, data?: Post) {
         const endpoint = path.split('?')[0]
         if (forbidden.has(endpoint)) throw new ReadError(403)
         try {

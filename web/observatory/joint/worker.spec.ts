@@ -7,7 +7,7 @@ test('two Workers, blocked queue, cancellation, release and retry', async ({ pag
   await page.goto('http://127.0.0.1:8891/observatory/')
   await expect(page.locator('meta[name=observatory-demo]')).toHaveAttribute('content', 'loopback')
   await button('进入隔离演示').click()
-  await expect(page.locator('.ol-node')).toHaveCount(2)
+  await expect(page.locator('.ol-node').filter({ hasText: /demo-node-[12]/ })).toHaveCount(2)
   await expect(page.locator('.ol-cards i[data-used=true]')).toHaveCount(0, { timeout: 40000 })
   const submit = page.waitForResponse('**/observatory-demo/submit')
   await button('提交排队实验').click()

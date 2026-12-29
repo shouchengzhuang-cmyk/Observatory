@@ -6,6 +6,8 @@ Mini-AI-Cloud 的 GPU 调度观察与实验工具。在控制面追踪一次实�
 
 ![两个模拟 Worker 报告的节点预留与项目采样](docs/overview.png)
 
+[链路录屏](docs/Trace.mp4) · [跨进程决策、租约恢复与 Gateway 验收](docs/trace.md)
+
 ## 从这里开始
 
 已准备好本机环境时双击 **Start-Convergence.cmd**，浏览器进入 [Mini](http://127.0.0.1:8891/observatory/)。点击“进入隔离演示”。若首批已完成，点击“提交排队实验”。找到排队中的四卡任务，打开“决策证据”。切到“集群总览”看卡槽释放，或在任务页点“故障重试”查看生命周期和日志。结束时双击 **Stop-Convergence.cmd**。请勿向其他机器开放演示端口。
@@ -18,8 +20,8 @@ Mini-AI-Cloud 的 GPU 调度观察与实验工具。在控制面追踪一次实�
 
 |工作树|职责与复验入口|
 |---|---|
-|Observatory，convergence/o1，从 8254e3a 派生|React、独立 FastAPI、轨迹回放、同构仿真与 [指标定义](docs/observatory-engine.md)。[构建](docs/launch.md)生成带清单的单一前端包|
-|Mini，convergence/mini，ad6e45b|原生挂载、API 权限、调度与 Worker。生产默认关闭。[接入说明](docs/observatory-live.md)|
+|Observatory，convergence/trace，基于 frozen/o1|React、独立 FastAPI、轨迹回放、同构仿真与 [指标定义](docs/observatory-engine.md)。[构建](docs/launch.md)生成带清单的单一前端包|
+|Mini，convergence/mini-trace，基于 frozen/mini-o1|原生挂载、API 权限、调度与 Worker。生产默认关闭。[接入说明](docs/observatory-live.md)|
 |GPU Scheduler Lab，fdd3afa|独立异构研究引擎。文件交接，未修改主线。Mini X0 导出器来自独立分支 16fe012|
 
 C0 稳定分支为 frozen/c0。O1 不再向 Mini 复制前端源码或套用 C0 补丁。Mini 不加载实验室 Python 包。Observatory 的实验引擎独立演进，Mini 原有模拟器保留，[差分检查](docs/baselines.md)防止基线静默漂移。两份代码仍需维护，变更基础规则时配对复算。

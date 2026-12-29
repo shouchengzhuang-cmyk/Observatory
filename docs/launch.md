@@ -4,7 +4,7 @@
 
 在 `Convergence` 根目录双击 `Start-Convergence.cmd`。启动器先检查本地实验室，再等控制面返回演示标记和就绪状态，随后自动打开 [Mini 控制面](http://127.0.0.1:8891/observatory/)。两个服务在后台运行，无需保留终端。重复启动复用已有的本地实例。
 
-- **8891** 运行 Mini FastAPI、GlobalScheduler 和两个 WorkerService。任务使用 Fake Runtime，库存为示例容量，状态存储为进程内 SQLite 和 FakeRedis。启动时提交一批受控任务。浏览器仅连接本机演示项目。请在可信的单用户设备使用，不转发端口。
+- **8891** 运行 Mini FastAPI、GlobalScheduler 和两个 WorkerService。任务使用 Fake Runtime，库存为示例容量，状态存储为进程内 SQLite 和 FakeRedis。启动时提交一批受控任务。首次请求流式或普通推理时，会增加一台零 GPU 的 CPU 服务节点和一个本机替身进程。停止联合实例时一并关闭。浏览器仅连接本机演示项目。请在可信的单用户设备使用，不转发端口。
 - **8892** 是[独立仿真实验室](http://127.0.0.1:8892/)。运行 Binpack、Spread、Fit 的离散事件对照，不向 Mini 下发真实执行命令。
 - **8765** 保留给原 C0。原有 `Start-Observatory.cmd` 与 `Stop-Observatory.cmd` 继续独立使用，课程版不受联合启停影响。
 

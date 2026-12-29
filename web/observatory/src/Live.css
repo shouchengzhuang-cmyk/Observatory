@@ -223,7 +223,7 @@
   --ol-amber: #ffc47f;
   --ol-red: #ff9e9a;
   scrollbar-color: #3b495d transparent;
-  & svg {
+  & svg:not(.ow-svg):not(.ot-duration) {
     width: 16px;
     height: 16px;
     flex: none;
