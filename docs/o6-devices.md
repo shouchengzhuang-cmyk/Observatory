@@ -1,6 +1,6 @@
 # O6.5 · 从逻辑预留追到设备证据
 
-O6.5 初始联合 CI 绑定 [Mini 5ffbb40](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/tree/5ffbb40724a15f91d2449368262b79caf06a0d35)，正式版仍为 v0.3.1 + v0.7.1。后端接口增量见 [遥测契约](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/blob/5ffbb40724a15f91d2449368262b79caf06a0d35/docs/o6-telemetry.md)。
+O6.5 初始联合 CI 绑定 [Mini 5ffbb40](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/tree/5ffbb40724a15f91d2449368262b79caf06a0d35)。本版为 Observatory v0.4.0 + Mini v0.8.0。后端接口见 [遥测契约](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/blob/v0.8.0/docs/o6-telemetry.md)。
 
 1. 节点清单顶部的卡格只表示预留数量。进入设备清单查看型号、库存代次、Fake、容量槽、健康、空闲显存和当前项目可见的任务。点击任务进入调度决策，检查候选拒绝、评分、整组张数及执行释放时间。插件只显示完整的分配证据。
 2. 除插件容量槽及 inventory-only 记录外，每张卡保留当前详情页最近 60 次成功读取。容量槽仅显示声明容量，显存占用未知，不绘制占用曲线。横轴为读取顺序，纵轴为 0–100%。蓝线取库存显存占用比例，绿线取 NVML 或 DCMI AI Core 的设备级读数。采样时刻与读取时刻分列。缺值断线，超过 15 秒的缺口不连接。使用方向键或滑杆定位，Home 回看首点，End 跟随最新。顶部库存始终显示本次状态。切换项目、设备来源或离开详情页会重置曲线。
@@ -43,7 +43,7 @@ npx --no-install playwright test --config history --workers=1
 
 ## 完整联合复验
 
-独立检出两个开发分支为相邻的 `Convergence-Mini`、`Convergence`。按 README 准备锁定环境和前端后，在后者根目录的 PowerShell 运行。测试前确认隔离端口 18891 和 18892 空闲。
+检出配套版本到相邻的 `Convergence-Mini`、`Convergence`。按 README 准备锁定环境和前端后，在后者根目录的 PowerShell 运行。测试前确认隔离端口 18891 和 18892 空闲。
 
 ```powershell
 $env:CONVERGENCE_ISOLATED='1'

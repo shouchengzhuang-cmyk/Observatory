@@ -1,17 +1,17 @@
 # STORM · 从故障注入到单请求回放
 
-[实机录像](storm-media/storm.mp4) · [画面和视频校验值](storm-media/SHA256SUMS) · [交互和读数语义](storm-ui.md) · [服务端验收](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/blob/storm/platform/docs/storm-validation.md)
+[实机录像](storm-media/storm.mp4) · [画面和视频校验值](storm-media/SHA256SUMS) · [交互和读数语义](storm-ui.md) · [服务端验收](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/blob/v0.8.0/docs/storm-validation.md)
 
 演练台把虚拟推理副本交给 Mini 的服务调度和 Gateway，观察路由、排队、失效租约及恢复。每次启动使用专用的本机回环地址。浏览器与服务同源。模拟响应无法说明真实模型或 GPU 的性能。已有 CPU、Live 与课程实验入口保持独立。
 
 ## 第一次运行
 
-检出两个仓库各自的 `storm/platform` 到同一父目录下的 `Mini-AI-Cloud` 和 `Observatory`。使用 CPython 3.12、uv、Node.js 24。在父目录执行下列命令。锁定依赖可从已有完整缓存安装。
+将 Mini `v0.8.0` 和 Observatory `v0.4.0` 分别检出为同级目录 `Convergence-Mini` 和 `Convergence`。使用 CPython 3.12、uv、Node.js 24。在父目录执行下列命令。锁定依赖可从已有完整缓存安装。
 
 ```sh
-uv sync --locked --directory Mini-AI-Cloud --python 3.12
-npm ci --prefix Observatory/web/observatory
-npm run build --prefix Observatory/web/observatory
+uv sync --locked --directory Convergence-Mini --python 3.12
+npm ci --prefix Convergence/web/observatory
+npm run build --prefix Convergence/web/observatory
 ```
 
 Windows 从本仓根目录启动。首次建议直接打开演练台，选好预设后再开始。
@@ -22,9 +22,9 @@ Windows 从本仓根目录启动。首次建议直接打开演练台，选好预
 .\Storm.cmd stop
 ```
 
-- 直接演示复合故障用 `.\Storm.cmd demo -Preset 09`。策略对照用 `.\Storm.cmd demo -Preset 07`，此命令等待两轮结束。`-NoBrowser` 只打印连接和运行信息。并存多个 Mini 检出时加 `-Mini ..\Mini-AI-Cloud`。
+- 直接演示复合故障用 `.\Storm.cmd demo -Preset 09`。策略对照用 `.\Storm.cmd demo -Preset 07`，此命令等待两轮结束。`-NoBrowser` 只打印连接和运行信息。并存多个 Mini 检出时加 `-Mini ..\Convergence-Mini`。
 - 服务默认使用 Observatory 的 `build/storm`。另建实验目录时，为每条命令指定同一 `-DataDir`。停止后历史仍可用。先导出要保留的实验，才可用 `.\Storm.cmd clean` 清理该目录内的已识别历史。
-- Linux / WSL 从 Mini 根目录运行 `.venv/bin/python -m storm start --web ../Observatory/web/observatory/dist --no-browser`，访问打印的地址，用 `.venv/bin/python -m storm stop` 停止。详见 [CLI、隔离与可选边车](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/blob/storm/platform/docs/storm.md)。请勿向公网转发实验服务。
+- Linux / WSL 从 Mini 根目录运行 `.venv/bin/python -m storm start --web ../Convergence/web/observatory/dist --no-browser`，访问打印的地址，用 `.venv/bin/python -m storm stop` 停止。详见 [CLI、隔离与可选边车](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/blob/v0.8.0/docs/storm.md)。请勿向公网转发实验服务。
 - 回退时先停止专属服务，然后使用独立的 Mini v0.7.1 和 Observatory v0.3.1。实验数据无需导入这两个版本，无需对原数据库执行回滚。
 
 ## 三分钟演示

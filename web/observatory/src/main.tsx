@@ -626,7 +626,7 @@ function App() {
                 同一时刻完成先于到达，再按优先级、到达时间和编号择优。圆环代表所选任务，实线表示运行节点，虚线表示排队，进度条是执行时间占比。节点
                 N01 对应引擎编号 0，槽位只示意数量。
               </p>
-              <p>Observatory 0.3.1 · Mini AI Cloud · 本机离散事件仿真</p>
+              <p>Observatory 0.4.0 · Mini AI Cloud · 本机离散事件仿真</p>
             </>
           )}
         </dialog>
