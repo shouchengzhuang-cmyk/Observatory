@@ -55,27 +55,22 @@ function Get-OwnedMini {
 function Start-Mini {
     $instance = [guid]::NewGuid().ToString()
     $marker = Join-Path $stateDir "stop-$instance.signal"
-    $params = @{
-        FilePath = $miniPython
-        ArgumentList = @("-m", "scripts.observatory_demo", "--port", "${miniPort}", "--stop-file", ('"' + $marker + '"'))
-        WorkingDirectory = $mini
-        WindowStyle = "Hidden"
-        PassThru = $true
-        RedirectStandardOutput = (Join-Path $stateDir "mini.stdout.log")
-        RedirectStandardError = (Join-Path $stateDir "mini.stderr.log")
-    }
+    $demoArgs = @("--port", "${miniPort}", "--stop-file", $marker)
     if ($Cpu) {
         Write-Host "Starting Mini and local llama.cpp CPU model. Waiting for readiness..."
-        $params.ArgumentList += "--cpu"
+        $demoArgs += "--cpu"
         if ($env:CONVERGENCE_CPU_DIR) {
             $cpuDir = (Resolve-Path -LiteralPath $env:CONVERGENCE_CPU_DIR).Path
-            $params.ArgumentList += @("--cpu-dir", ('"' + $cpuDir + '"'))
+            $demoArgs += @("--cpu-dir", $cpuDir)
         } elseif ($env:CONVERGENCE_ISOLATED -eq "1") {
             throw "Set CONVERGENCE_CPU_DIR to an isolated model directory."
         }
     }
-    $process = Start-Process @params
+    # Windows PowerShell Start-Process can leak an outer pwsh redirection pipe to Mini.
+    $childId = & $miniPython -I -S (Join-Path $PSScriptRoot "convergence_child.py") @demoArgs
+    if ($LASTEXITCODE -ne 0) { throw "Mini launch failed." }
     try {
+        $process = Get-Process -Id ([int]$childId) -ErrorAction Stop
         @{
             cpu = [bool]$Cpu
             instance = $instance
@@ -178,7 +173,10 @@ try {
     if ($Action -eq "Start") { Start-Convergence }
     elseif ($Action -eq "StopMini") { Stop-Mini }
     else {
-        try { Stop-Mini } finally { Invoke-Lab stop }
+        $failures = @()
+        try { Stop-Mini } catch { $failures += $_.Exception.Message }
+        try { Invoke-Lab stop } catch { $failures += $_.Exception.Message }
+        if ($failures.Count) { throw ($failures -join [Environment]::NewLine) }
     }
 } finally {
     if ($held) { $mutex.ReleaseMutex() }
