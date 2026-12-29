@@ -1,0 +1,88 @@
+.lab .research {
+  width: min(990px, 94vw);
+  padding: 0;
+  background: #101820;
+  color: #dbe6f1;
+  border: 1px solid #394756;
+  border-radius: 10px;
+  max-height: 90vh;
+  font-size: 14px;
+}
+.research::backdrop {
+  background: #02070dc9;
+}
+.research nav,
+.research .actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.research nav {
+  padding: 12px 18px;
+  border-bottom: 1px solid #32404f;
+}
+.research nav [aria-pressed='true'],
+.research .runBatch {
+  background: #8cded0;
+  color: #0b2530;
+}
+.research section {
+  padding: 18px 26px;
+}
+.research p {
+  color: #9fb1c6;
+  line-height: 1.7;
+}
+.research fieldset {
+  padding: 0;
+  border: 0;
+}
+.research .prior {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: 16px;
+  margin: 16px 0 26px;
+}
+.research .prior span,
+.research .prior i {
+  display: block;
+  height: 5px;
+  background: #253546;
+  margin: 10px 0;
+}
+.research .prior i {
+  background: #86dccc;
+  transition: width 0.2s;
+}
+.research fieldset input,
+.research fieldset select {
+  background: #172431;
+  color: #d5e4f2;
+  border: 1px solid #435262;
+  border-radius: 5px;
+  padding: 7px;
+  max-width: 205px;
+}
+.research fieldset input {
+  width: 100px;
+}
+.research table {
+  width: 100%;
+  text-align: right;
+  font: 14px monospace;
+  margin-top: 20px;
+}
+.research td,
+.research th {
+  padding: 10px;
+  background: #172431;
+}
+.research th {
+  color: #8cded0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .research .prior i {
+    transition: none;
+  }
+}

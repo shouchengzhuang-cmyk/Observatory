@@ -155,7 +155,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["start", "stop", "serve"])
     action = parser.parse_args().action
-    value = os.getenv("OBSERVATORY_PORT", "8765")
+    value = os.getenv("OBSERVATORY_PORT", "8893")
     if len(value) > 5 or not value.isdecimal() or not 1024 <= int(value) <= 65535:
         parser.error("OBSERVATORY_PORT must be an integer in 1024..65535")
     {"start": start, "stop": stop, "serve": serve}[action](int(value))

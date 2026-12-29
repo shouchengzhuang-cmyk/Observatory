@@ -1,0 +1,40 @@
+import { expect, test } from '@playwright/test'
+
+// Only run explicitly against the local RAM-backed Worker demo.
+test('two Workers, blocked queue, cancellation, release and retry', async ({ page }) => {
+  test.setTimeout(90000)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await page.goto('http://127.0.0.1:8891/observatory/')
+  await expect(page.locator('meta[name=observatory-demo]')).toHaveAttribute('content', 'loopback')
+  await button('进入隔离演示').click()
+  await expect(page.locator('.ol-node')).toHaveCount(2)
+  await expect(page.locator('.ol-cards i[data-used=true]')).toHaveCount(0, { timeout: 40000 })
+  const submit = page.waitForResponse('**/observatory-demo/submit')
+  await button('提交排队实验').click()
+  const ids: string[] = (await (await submit).json()).task_ids
+  expect(ids).toHaveLength(3)
+  const row = (i: number) => page.locator('.ol-task[title="' + ids[i] + '"]')
+  await expect(row(0)).toContainText('运行中', { timeout: 10000 })
+  await expect(row(1)).toContainText('运行中', { timeout: 10000 })
+  await expect(row(2)).toContainText('排队中')
+  await row(2).click()
+  await button('决策证据').click()
+  await expect(page.locator('.ol-detail')).toContainText('mini.choose_placement/v1')
+  await expect(page.locator('.ol-detail')).toContainText('可用 GPU 不足')
+  for (const n of [0, 1]) {
+    await row(n).click()
+    await button('取消此任务').click()
+    await button('确认取消').click()
+    await expect(row(n)).toContainText('已取消', { timeout: 10000 })
+  }
+  await expect(row(2)).toContainText(/运行中|已完成/, { timeout: 10000 })
+  await button('故障重试').click()
+  const detail = page.locator('.ol-detail')
+  await expect(detail).toContainText('重试 1/', { timeout: 30000 })
+  await expect(detail).toContainText('已完成', { timeout: 20000 })
+  await button('按需读取日志').click()
+  await expect(detail.locator('pre span').first()).toBeVisible()
+  await expect(page.locator('.ol-detail li')).toContainText([/失败/, /重试/, /已完成/])
+  await button('断开').click()
+  await expect(page.locator('.ol-project')).toHaveCount(0)
+})

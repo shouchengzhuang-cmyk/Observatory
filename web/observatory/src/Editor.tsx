@@ -742,7 +742,14 @@ export default function Editor({
       }
       return
     }
-    onRun(validation.scenario)
+    const s = validation.scenario
+    onRun(
+      initial.fit_weights &&
+        !s.fit_target &&
+        s.cluster.gpus_per_worker === initial.fit_weights.length
+        ? { ...s, fit_weights: initial.fit_weights }
+        : s,
+    )
   }, [validation, focusFieldByKey, onRun])
 
   const handleDialogKeyDown = useCallback(
@@ -1003,7 +1010,11 @@ export default function Editor({
                 >
                   {fitTargetOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>
-                      {opt.label}
+                      {initial.fit_weights &&
+                      Number(opt.value) === 0 &&
+                      initial.fit_weights.length === Number(clusterDraft.gpus_per_worker)
+                        ? '保留自定义权重'
+                        : opt.label}
                     </option>
                   ))}
                 </select>

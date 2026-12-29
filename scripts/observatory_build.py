@@ -61,7 +61,7 @@ def build(name: str) -> None:
     if sys.platform != "win32":
         raise SystemExit("Build the Windows application on Windows.")
     if not re.fullmatch(r"Observatory-[A-Za-z0-9_-]+", name):
-        raise SystemExit("Use a name like Observatory-C0 or Observatory-C0-r2.")
+        raise SystemExit("Use a name like Observatory-O1 or Observatory-O1-r2.")
     destination = ROOT / "dist" / name
     if destination.exists():
         raise SystemExit("Build already exists. Choose a new --name to retain the old version.")
@@ -125,5 +125,5 @@ def build(name: str) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--name", default="Observatory-C0")
+    parser.add_argument("--name", default="Observatory-O1")
     build(parser.parse_args().name)

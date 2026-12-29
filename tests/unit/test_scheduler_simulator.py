@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from scheduler.simulator import (
+from observatory.engine.simulator import (
     SimulatedJob,
     SimulationConfig,
     compare_policies,
