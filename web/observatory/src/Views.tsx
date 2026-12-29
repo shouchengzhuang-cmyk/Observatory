@@ -1,3 +1,4 @@
+import Fragment from './Fragment'
 import Dispatch from './Dispatch'
 import { useMemo, useState } from 'react'
 import {
@@ -366,11 +367,14 @@ function Inspector({ v }: { v: ViewProps }) {
           <p>
             ¹ 空闲总量足够但单机不足的去重任务数。碎片卡秒按队首需求积分，容量短缺时也可能累积。
           </p>
+          <Fragment run={run} />
           <h4>Fit · 需求假设</h4>
           <p>
-            {run.input.fit_target
-              ? '重点预留 ' + run.input.fit_target + ' 卡需求'
-              : '1 到 ' + run.input.cluster.gpus_per_worker + ' 卡等概率'}
+            {run.input.fit_weights
+              ? '自定义权重 ' + run.input.fit_weights.join(' / ')
+              : run.input.fit_target
+                ? '重点预留 ' + run.input.fit_target + ' 卡需求'
+                : '1 到 ' + run.input.cluster.gpus_per_worker + ' 卡等概率'}
             。先满足硬约束，再最小化预期可放置份数损失。可在编辑场景中更换先验。
           </p>
           <h4>复现信息</h4>
@@ -475,22 +479,40 @@ function Inspector({ v }: { v: ViewProps }) {
 }
 function Gantt({ v, end, groups }: { v: ViewProps; end: number; groups: Frame[][] }) {
   const { t, run, job, pair, seek } = v
-  const pct = (a: number) => (100 * a) / end + '%'
+  const [zoom, setZoom] = useState(1)
+  const [solo, setSolo] = useState(false)
+  const span = Math.max(1, end / zoom)
+  const left = Math.min(end - span, Math.floor(t / (span * 0.75)) * span * 0.75)
+  const width = (a: number) => (100 * a) / span + '%'
+  const pct = (a: number) => width(a - left)
   const spans = useMemo(
     () =>
       pair.map((p) => new Map(run.input.jobs.map((j) => [j.id, jobSpan(run.results[p], j.id)]))),
     [run, pair],
   )
-  const tickCount = end <= 12 ? end : 8
-  const ticks = Array.from({ length: tickCount + 1 }, (_, i) => Math.round((i * end) / tickCount))
+  const tickCount = zoom === 1 && end <= 12 ? end : Math.min(8, Math.ceil(span))
+  const ticks = Array.from({ length: tickCount + 1 }, (_, i) =>
+    Number((left + (i * span) / tickCount).toFixed(2)),
+  )
   const locate = (e: React.MouseEvent<HTMLElement>, id?: number) => {
     const rect = e.currentTarget.getBoundingClientRect()
-    seek(Math.max(0, Math.min(end, ((e.clientX - rect.left) / rect.width) * end)), id)
+    seek(Math.max(0, Math.min(end, left + ((e.clientX - rect.left) / rect.width) * span)), id)
   }
   return (
-    <div className="gantt" data-count={run.input.jobs.length}>
+    <div className="gantt" data-count={solo ? 1 : run.input.jobs.length}>
       <div className="ruler">
-        <span>任务甘特图</span>
+        <span className="zoomTools">
+          <button title="甘特图缩放 · 循环切换" onClick={() => setZoom(zoom === 8 ? 1 : zoom * 2)}>
+            {zoom}×
+          </button>
+          <button
+            title="仅显示所选任务的双策略轨迹"
+            aria-pressed={solo}
+            onClick={() => setSolo(!solo)}
+          >
+            {solo ? '全部任务' : '聚焦 J' + job}
+          </button>
+        </span>
         <div onClick={(e) => locate(e)}>
           {ticks.map((x) => (
             <i key={x} style={{ left: pct(x) }}>
@@ -508,82 +530,85 @@ function Gantt({ v, end, groups }: { v: ViewProps; end: number; groups: Frame[][
               {labels[p]}
             </div>
             <div className="rows">
-              {run.input.jobs.map((j) => {
-                const { place, end: done } = spans[i].get(j.id)!
-                if (!place || !done) return null
-                const wait = place.time - j.arrival_time
-                return (
-                  <div
-                    key={j.id}
-                    data-job={j.id}
-                    className={'track ' + (j.id === job ? 'focus' : '')}
-                    style={color(j.id)}
-                  >
-                    <button
-                      onClick={() => seek(j.arrival_time, j.id)}
-                      title={'定位 J' + j.id + ' 到达'}
+              {run.input.jobs
+                .filter((j) => !solo || job === j.id)
+                .map((j) => {
+                  const { place, end: done } = spans[i].get(j.id)!
+                  if (!place || !done) return null
+                  const wait = place.time - j.arrival_time
+                  return (
+                    <div
+                      key={j.id}
+                      data-job={j.id}
+                      className={'track ' + (j.id === job ? 'focus' : '')}
+                      style={color(j.id)}
                     >
-                      J{j.id}
-                    </button>
-                    <div className="lane" onClick={(e) => locate(e, j.id)}>
-                      {wait > 0 && (
+                      <button
+                        onClick={() => seek(j.arrival_time, j.id)}
+                        title={'定位 J' + j.id + ' 到达'}
+                      >
+                        J{j.id}
+                      </button>
+                      <div className="lane" onClick={(e) => locate(e, j.id)}>
+                        {wait > 0 && (
+                          <span
+                            className="waitbar"
+                            style={{ left: pct(j.arrival_time), width: width(wait) }}
+                            title={'等待 ' + wait + 's'}
+                          >
+                            <i
+                              className="barfill"
+                              style={{
+                                transform:
+                                  'scaleX(' +
+                                  Math.max(0, Math.min(1, (t - j.arrival_time) / wait)) +
+                                  ')',
+                              }}
+                            />
+                            {wait / end > 0.14 ? '等待 ' + wait + 's' : ''}
+                          </span>
+                        )}
                         <span
-                          className="waitbar"
-                          style={{ left: pct(j.arrival_time), width: pct(wait) }}
-                          title={'等待 ' + wait + 's'}
+                          className="bar"
+                          title={
+                            'J' +
+                            j.id +
+                            ' · ' +
+                            nodeName(place.node!) +
+                            ' · ' +
+                            place.time +
+                            '–' +
+                            done.time +
+                            's'
+                          }
+                          style={{ left: pct(place.time), width: width(done.time - place.time) }}
                         >
                           <i
                             className="barfill"
                             style={{
                               transform:
                                 'scaleX(' +
-                                Math.max(0, Math.min(1, (t - j.arrival_time) / wait)) +
+                                Math.max(
+                                  0,
+                                  Math.min(1, (t - place.time) / (done.time - place.time)),
+                                ) +
                                 ')',
                             }}
                           />
-                          {wait / end > 0.14 ? '等待 ' + wait + 's' : ''}
+                          {(done.time - place.time) / span > 0.08 ? nodeName(place.node!) : ''}
                         </span>
-                      )}
-                      <span
-                        className="bar"
-                        title={
-                          'J' +
-                          j.id +
-                          ' · ' +
-                          nodeName(place.node!) +
-                          ' · ' +
-                          place.time +
-                          '–' +
-                          done.time +
-                          's'
-                        }
-                        style={{ left: pct(place.time), width: pct(done.time - place.time) }}
-                      >
-                        <i
-                          className="barfill"
-                          style={{
-                            transform:
-                              'scaleX(' +
-                              Math.max(
-                                0,
-                                Math.min(1, (t - place.time) / (done.time - place.time)),
-                              ) +
-                              ')',
-                          }}
-                        />
-                        {(done.time - place.time) / end > 0.08 ? nodeName(place.node!) : ''}
-                      </span>
+                      </div>
                     </div>
-                  </div>
-                )
-              })}
+                  )
+                })}
               <div className="profile" title="空闲卡数 · 琥珀色部分计入碎片卡秒">
                 <small>空闲分布</small>
                 <svg
                   preserveAspectRatio="none"
                   viewBox={
-                    '0 0 ' +
-                    end +
+                    left +
+                    ' 0 ' +
+                    span +
                     ' ' +
                     run.input.cluster.worker_count * run.input.cluster.gpus_per_worker
                   }
@@ -621,7 +646,7 @@ function Gantt({ v, end, groups }: { v: ViewProps; end: number; groups: Frame[][
                     f.frag > 0 && (
                       <button
                         key={f.time}
-                        style={{ left: pct(f.time), width: pct(f.until - f.time) }}
+                        style={{ left: pct(f.time), width: width(f.until - f.time) }}
                         title={f.frag + ' 卡 × ' + (f.until - f.time) + 's'}
                         onClick={() => seek(f.time, f.queue[0].id)}
                       />

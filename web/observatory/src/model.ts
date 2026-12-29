@@ -1,8 +1,21 @@
 import type { Job, Policy, Run, Scenario, Tick, Result } from './types'
 export const policies: Policy[] = ['binpack', 'spread', 'fit']
 export const labels = { binpack: 'Binpack', spread: 'Spread', fit: 'Fit' }
-export const names = ['A · 整机保留', 'B · 双任务并行', 'C · 等待持平']
+export const names = [
+  'A · 整机保留',
+  'B · 双任务并行',
+  'C · 等待持平',
+  'D · 保留三卡空间',
+  'E · 先验偏差',
+]
 export function preset(i: number): Scenario {
+  const demand = [
+    [1, 1, 4],
+    [1, 1, 3, 3],
+    [1, 1, 3],
+    [1, 1, 1, 2, 3],
+    [1, 1, 1, 1, 2, 2],
+  ][i]
   return {
     cluster: {
       worker_count: 2,
@@ -11,11 +24,11 @@ export function preset(i: number): Scenario {
       worker_memory_mb: 131072,
       worker_concurrency: 64,
     },
-    fit_target: 0,
-    jobs: [1, 1, ...[[4], [3, 3], [3]][i]].map((gpu_count, n) => ({
+    fit_target: i >= 3 ? 3 : 0,
+    jobs: demand.map((gpu_count, n) => ({
       id: n + 1,
-      arrival_time: n < 2 ? 0 : 1,
-      duration_seconds: n < 2 ? 10 : 1,
+      arrival_time: i >= 3 ? n : n < 2 ? 0 : 1,
+      duration_seconds: i >= 3 ? 10 : n < 2 ? 10 : 1,
       gpu_count,
       cpu_millicores: gpu_count * 2000,
       memory_mb: gpu_count * 8192,

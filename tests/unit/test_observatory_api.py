@@ -10,7 +10,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from observatory import app as lab
-from scheduler.simulator import (
+from observatory.engine.simulator import (
     SchedulingPolicy,
     SimulatedJob,
     SimulationConfig,

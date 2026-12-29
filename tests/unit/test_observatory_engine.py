@@ -7,7 +7,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from scheduler.simulator import (
+from observatory.engine.simulator import (
     SchedulingPolicy,
     SimulatedJob,
     SimulationConfig,

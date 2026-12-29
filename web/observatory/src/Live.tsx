@@ -1,192 +1,62 @@
+import { LoadHistory, useSamples } from './LiveSamples'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   Activity,
   ArrowLeft,
   ArrowUpRight,
-  ChevronLeft,
+  Boxes,
   ChevronRight,
   CircleDot,
+  ClipboardList,
   Database,
-  Fingerprint,
+  FlaskConical,
+  LayoutDashboard,
   LockKeyhole,
   Network,
   Power,
   RefreshCw,
+  Search,
   Server,
   Terminal,
+  X,
 } from 'lucide-react'
+import {
+  apiRoot,
+  control,
+  demo,
+  failure,
+  ReadError,
+  request,
+  terminal,
+  useFeed,
+  type Connected,
+  type Health,
+  type Identity,
+  type Page,
+  type Project,
+  type Quota,
+  type Session,
+  type Service,
+  type Task,
+  type Worker,
+} from './LiveData'
+import {
+  Coverage,
+  Empty,
+  Fleet,
+  Fresh,
+  NodeCard,
+  NodeDetail,
+  Pages,
+  Quotas,
+  Restricted,
+  ServiceDetail,
+  Services,
+} from './LivePanels'
+import { Tasks, TaskDetail } from './LiveTasks'
 import './Live.css'
-
-type Identity = { project_id: string; role: string | null; kind: string }
-type Project = { id: string; name: string }
-type Page<T> = { items: T[]; pagination: { total: number; next_cursor: string | null } }
-type Health = { status: string; checks: Record<string, string> | null }
-type Worker = {
-  id: string
-  status: string
-  gpu_count: number
-  reserved_gpus: number
-  gpu_model: string | null
-  running_tasks: number
-  concurrency: number
-  runtime_types: string[]
-  last_heartbeat_at: string
-  overcommitted: boolean
-}
-type Task = {
-  id: string
-  status: string
-  gpu_count: number
-  gpu_model: string | null
-  runtime_type: string
-  queued_at: string | null
-  assigned_at: string | null
-  created_at: string
-  project_id: string
-}
-type Decision = {
-  task_id: string
-  state: string
-  reason: string | null
-  considered_workers: number
-  attempts_total: number
-  rejections: Record<string, number>
-  latest_attempt_at: string | null
-}
-type Timeline = {
-  task_id: string
-  events: { sequence: number; event_type: string; created_at: string; status: string }[]
-}
-type LogPage = {
-  task_id: string
-  logs: { sequence: number; stream: string; timestamp: string; content: string }[]
-  pagination: { total: number }
-}
-
-const apiRoot = new URL('../', window.location.href)
-const control = !!document.querySelector('meta[name="observatory-mode"][content="control"]')
-// Mini stores UTC timestamps. SQLite can return the same fields without the UTC suffix.
-function instant(value: string | number) {
-  return new Date(
-    typeof value === 'string' && !/(Z|[+-]\d\d:\d\d)$/i.test(value) ? value + 'Z' : value,
-  )
-}
-const time = (value: string | number) =>
-  instant(value).toLocaleTimeString('zh-CN', { hour12: false })
-const dateTime = (value: string) => instant(value).toLocaleString('zh-CN', { hour12: false })
-const runType = (value: string) =>
-  value === 'fake' ? 'Fake · 替身' : ['docker', 'kubernetes'].includes(value) ? value : '来源未知'
-
-class ReadError extends Error {
-  constructor(readonly status: number) {
-    super('HTTP ' + status)
-  }
-}
-const failure = (e: unknown) => {
-  if (!(e instanceof ReadError)) return '连接超时或响应异常'
-  if (e.status === 401) return '凭据无效或已失效，请重新连接'
-  if (e.status === 403) return '访问被拒绝，请确认项目权限'
-  if (e.status === 429) return '请求受限，请稍后重试'
-  return e.message
-}
-
-async function read<T>(path: string, signal: AbortSignal, key?: string): Promise<T> {
-  const response = await fetch(new URL(path, apiRoot), {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-    cache: 'no-store',
-    mode: 'same-origin',
-    redirect: 'error',
-    credentials: 'omit',
-    headers: key ? { 'X-API-Key': key } : {},
-  })
-  const healthReport = (path === 'health' || path === 'readyz') && response.status === 503
-  if (!response.ok && !healthReport) throw new ReadError(response.status)
-  const body = await response.json()
-  if (!body || typeof body !== 'object' || (healthReport && body.status !== 'degraded')) {
-    throw new Error('Invalid response')
-  }
-  if (path.startsWith('api/v1/tasks?') || path.startsWith('api/v1/workers?')) {
-    if (!Array.isArray(body.items) || !Number.isInteger(body.pagination?.total))
-      throw new Error('Invalid list')
-  }
-  if (path.endsWith('/timeline') && !Array.isArray(body.events)) throw new Error('Invalid timeline')
-  if (path.endsWith('/scheduling') && !body.rejections) throw new Error('Invalid scheduling')
-  if (path.includes('/logs?') && (!Array.isArray(body.logs) || !body.pagination))
-    throw new Error('Invalid logs')
-  return body
-}
-
-type Session = {
-  identity: Identity
-  project: Project
-  get: <T>(path: string, signal: AbortSignal) => Promise<T>
-}
-type Feed<T> = { path: string; data?: T; stamp?: number; error?: string }
-
-// One outstanding request per view. Cursors, task selection and session changes retire the old read.
-function useFeed<T>(
-  session: Session | null,
-  path: string,
-  refresh: number,
-  period = 5000,
-): Feed<T> {
-  const [state, setState] = useState<Feed<T>>({ path: '' })
-  useEffect(() => {
-    let current: AbortController | undefined
-    let timer: number | undefined
-    let failures = 0
-    const cancel = () => {
-      window.clearTimeout(timer)
-      current?.abort()
-    }
-    const poll = async () => {
-      cancel()
-      if (document.hidden) return
-      current = new AbortController()
-      const { signal } = current
-      try {
-        const data = session ? await session.get<T>(path, signal) : await read<T>(path, signal)
-        if (signal.aborted) return
-        failures = 0
-        setState({ data, path, stamp: Date.now() })
-      } catch (error) {
-        if (signal.aborted) return
-        failures++
-        const transient =
-          !(error instanceof ReadError) || error.status >= 500 || error.status === 429
-        setState((previous) => ({
-          ...(transient && previous.path === path ? previous : {}),
-          path,
-          error: failure(error),
-        }))
-        if (!transient) return
-      }
-      timer = window.setTimeout(poll, Math.min(30000, period * 2 ** failures))
-    }
-    const visibility = () => {
-      void poll()
-    }
-    visibility()
-    document.addEventListener('visibilitychange', visibility)
-    return () => {
-      cancel()
-      document.removeEventListener('visibilitychange', visibility)
-    }
-  }, [session, path, period, refresh])
-  return state.path === path ? state : { path }
-}
-
-function Fresh({ feed }: { feed: Feed<unknown> }) {
-  if (feed.error)
-    return (
-      <span className="ol-warning" role="status">
-        {feed.error}
-        {feed.stamp && ' · 已过期 ' + time(feed.stamp)}
-      </span>
-    )
-  return <span className="ol-muted">{feed.stamp ? time(feed.stamp) : '读取中…'}</span>
-}
-
+import { GatewayPanel } from './LiveGateway'
+import type { Post } from './LiveData'
 function HealthStrip({ refresh }: { refresh: number }) {
   const live = useFeed<Health>(null, 'livez', refresh)
   const ready = useFeed<Health>(null, 'readyz', refresh)
@@ -210,9 +80,13 @@ function HealthStrip({ refresh }: { refresh: number }) {
         </div>
       ))}
       {Object.entries(health.data?.checks ?? {}).map(([name, value]) => (
-        <div key={name}>
+        <div
+          key={
+            demo && name === 'postgresql' ? 'SQLite' : demo && name === 'redis' ? 'FakeRedis' : name
+          }
+        >
           <Database size={14} />
-          {name}
+          {demo && name === 'postgresql' ? 'SQLite' : demo && name === 'redis' ? 'FakeRedis' : name}
           <strong data-tone={!health.error && value === 'ok' ? 'good' : 'warn'}>{value}</strong>
         </div>
       ))}
@@ -226,7 +100,7 @@ function Guide({ local }: { local: boolean }) {
       <div className="ol-kicker">
         <Network size={16} /> 接入边界
       </div>
-      <h2>{local ? '让控制面保留自己的身份' : '同源 · 只读'}</h2>
+      <h2>{local ? '独立实验 · 无需登录' : demo ? '隔离演示环境' : '同源 · 只读'}</h2>
       <p>
         {local
           ? '实验服务只运行 Python 仿真。读取在线项目时，请在已启用 Observatory 的 Mini 服务地址下打开 /observatory/。'
@@ -257,308 +131,482 @@ function Guide({ local }: { local: boolean }) {
   )
 }
 
-function Pager({
-  next,
-  stack,
-  change,
-}: {
-  next?: string | null
-  stack: string[]
-  change: (c: string[]) => void
-}) {
-  return (
-    <div className="ol-pages">
-      <button
-        onClick={() => change(stack.slice(0, -1))}
-        disabled={!stack.length}
-        aria-label="上一页"
-      >
-        <ChevronLeft size={15} />
-      </button>
-      <span>{stack.length + 1}</span>
-      <button onClick={() => next && change([...stack, next])} disabled={!next} aria-label="下一页">
-        <ChevronRight size={15} />
-      </button>
-    </div>
-  )
+const sections = {
+  overview: { label: '集群总览', icon: LayoutDashboard },
+  nodes: { label: '节点', icon: Server },
+  tasks: { label: '任务', icon: ClipboardList },
+  services: { label: '服务与配额', icon: Boxes },
+  gateway: { label: 'Gateway', icon: Activity },
 }
-
-type Connected = { session: Session; refresh: number }
-
-function Inventory({ session, refresh }: Connected) {
-  const [stack, setStack] = useState<string[]>([])
-  const cursor = stack.at(-1)
-  const feed = useFeed<Page<Worker>>(
+type Section = keyof typeof sections
+type WorkspaceProps = Connected & {
+  section: Section
+  go: (key: Section) => void
+  refreshNow: () => void
+  close: (msg?: string) => void
+  command: boolean
+  toggle: (on: boolean) => void
+}
+function Workspace({
+  session,
+  refresh,
+  section,
+  go,
+  refreshNow,
+  close,
+  command,
+  toggle,
+}: WorkspaceProps) {
+  const identity = useFeed<Identity>(session, 'api/v1/auth/whoami', refresh, 15000)
+  const { role, kind } = session.identity
+  const admin = role === 'owner' || role === 'admin'
+  const listWorkers = admin || kind === 'legacy'
+  const nodeFeed = useFeed<Page<Worker>>(session, listWorkers ? 'api/v1/workers' : '', refresh)
+  const taskFeed = useFeed<Page<Task>>(
     session,
-    'api/v1/workers?limit=8' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
+    'api/v1/tasks',
+    refresh,
+    session.isolated ? 2000 : 5000,
+  )
+  const samples = useSamples(taskFeed)
+  const serviceFeed = useFeed<Page<Service>>(
+    session,
+    kind === 'legacy' ? '' : 'api/v1/services',
     refresh,
   )
-  return (
+  const quota = useFeed<Quota>(
+    session,
+    admin ? 'api/v1/projects/' + encodeURIComponent(session.project.id) + '/quota' : '',
+    refresh,
+  )
+  const access = listWorkers && nodeFeed.error !== '权限受限'
+  const nodes = nodeFeed.data?.items ?? [],
+    tasks = taskFeed.data?.items ?? [],
+    services = serviceFeed.data?.items ?? []
+  const [nodeId, setNode] = useState(''),
+    [taskId, setTask] = useState(''),
+    [serviceId, setService] = useState('')
+  const [scope, setScope] = useState('')
+  const [filter, setFilter] = useState('')
+  const [page, setPage] = useState(0)
+  const [query, setQuery] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [confirm, setConfirm] = useState('')
+  const cancelDialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    document.querySelector('.obs-live')?.scrollTo({ top: 0 })
+  }, [section, taskId, nodeId, serviceId])
+  useEffect(() => {
+    const latest = identity.data
+    if (
+      latest &&
+      (latest.project_id !== session.project.id || latest.role !== role || latest.kind !== kind)
+    )
+      close('项目或权限已变化，请重新连接')
+  }, [identity.data, session, role, kind, close])
+  useEffect(() => {
+    if (command) {
+      setQuery('')
+      dialog.current?.showModal()
+      dialog.current?.querySelector('input')?.focus()
+    } else dialog.current?.close()
+  }, [command])
+  useEffect(() => {
+    if (confirm) cancelDialog.current?.showModal()
+    else cancelDialog.current?.close()
+  }, [confirm])
+  const selectedNode = nodes.find((w) => w.id === nodeId),
+    selectedTask = tasks.find((t) => t.id === taskId),
+    selectedService = services.find((s) => s.id === serviceId)
+  const filtered = nodes.filter((n) =>
+    [
+      n.id,
+      n.hostname,
+      n.node_name,
+      n.gpu_model,
+      n.status,
+      ...n.runtime_types,
+      ...Object.entries(n.labels).flat(),
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(filter.toLowerCase()),
+  )
+  function openTask(id: string) {
+    setTask(id)
+    if (section !== 'tasks') setScope('')
+    go('tasks')
+    toggle(false)
+  }
+  function openNode(id: string) {
+    setFilter('')
+    setNode(id)
+    setPage(0)
+    go('nodes')
+    toggle(false)
+  }
+  function openService(id: string) {
+    setService(id)
+    go('services')
+    toggle(false)
+  }
+  function showTasks(status: string) {
+    setScope(status)
+    setTask('')
+    go('tasks')
+  }
+  async function act(action: 'batch' | 'single' | 'retry' | 'lease' | 'cancel') {
+    if (!session.isolated || busy) return
+    setBusy(true)
+    setNotice('')
+    try {
+      if (action === 'cancel') {
+        if (!confirm) return
+        await session.post('api/v1/tasks/' + encodeURIComponent(confirm) + '/cancel', {})
+        setNotice('已发送取消请求 · 最终状态以任务记录为准')
+      } else {
+        const result = await session.post<{ task_ids: string[] }>('observatory-demo/submit', {
+          scenario: action,
+        })
+        setNotice('已提交 ' + result.task_ids.length + ' 个 Fake 任务')
+        if (result.task_ids.length) openTask(result.task_ids[result.task_ids.length - 1])
+      }
+    } catch (error) {
+      setNotice(failure(error) + ' · 请核对任务列表，不会自动重发')
+    } finally {
+      setBusy(false)
+      setConfirm('')
+      refreshNow()
+    }
+  }
+  const pageSize = section === 'overview' ? 4 : 8
+  const pageCount = Math.ceil(filtered.length / pageSize)
+  const current = section === 'overview' ? 0 : Math.min(page, Math.max(pageCount - 1, 0))
+  const matrix = (
     <section className="ol-panel">
       <header>
-        <h2>全局库存 · {feed.data?.pagination.total ?? '—'} 台</h2>
-        <Fresh feed={feed} />
+        <h2>
+          <Server />
+          节点矩阵 · {nodeFeed.data?.pagination.total ?? '—'}
+        </h2>
+        <Coverage feed={nodeFeed} />
+        {section === 'overview' && access && (
+          <button className="ol-link" onClick={() => go('nodes')}>
+            全部节点
+            <ChevronRight />
+          </button>
+        )}
       </header>
-      <p>GPU 预留 / 库存 · 无物理利用率数据</p>
-      {feed.data?.items.map((node) => (
-        <article key={node.id} className="ol-worker">
-          <div>
-            <strong>{node.id}</strong>
-            <span data-tone={node.status === 'online' && !node.overcommitted ? 'good' : 'warn'}>
-              {node.overcommitted ? '超配' : node.status}
-            </span>
-          </div>
-          <div>
-            <span>{node.gpu_model ?? '未报告卡型'}</span>
-            <b>
-              {node.reserved_gpus} / {node.gpu_count} GPU
-            </b>
-          </div>
-          <progress
-            value={node.reserved_gpus}
-            max={Math.max(1, node.gpu_count)}
-            aria-label="GPU 预留"
-          />
-          <small>
-            执行槽 {node.running_tasks} / {node.concurrency} · 支持{' '}
-            {node.runtime_types.join(', ') || '未知'}
-          </small>
-          <small>心跳 {dateTime(node.last_heartbeat_at)}</small>
-        </article>
-      ))}
-      {feed.data?.items.length === 0 && <p>尚无注册节点</p>}
-      <Pager stack={stack} change={setStack} next={feed.data?.pagination.next_cursor} />
-    </section>
-  )
-}
-
-function Logs({ session, refresh, path, task }: Connected & { path: string; task: string }) {
-  const [stack, setStack] = useState<string[]>([])
-  const feed = useFeed<LogPage>(
-    session,
-    path + '/logs?limit=50&offset=' + (stack.at(-1) ?? '0'),
-    refresh,
-  )
-  const data = feed.data?.task_id === task ? feed.data : undefined
-  const lines = data?.logs ?? []
-  const more = !!data && data.pagination.total > stack.length * 50 + lines.length
-  return (
-    <div>
-      <header>
-        <h3>任务日志 · {data?.pagination.total ?? '—'} 条</h3>
-        <Fresh feed={feed} />
-      </header>
-      <pre>
-        {lines.map((item) => (
-          <span key={item.sequence}>
-            {time(item.timestamp)} {item.stream} · {item.content}
-            {'\n'}
-          </span>
-        ))}
-        {data && lines.length === 0 && '暂无日志'}
-      </pre>
-      <Pager
-        stack={stack}
-        change={setStack}
-        next={more ? lines.at(-1)?.sequence.toString() : null}
-      />
-    </div>
-  )
-}
-
-function Details({ task, session, refresh }: Connected & { task: Task }) {
-  const [showLogs, setShowLogs] = useState(false)
-  const path = 'api/v1/tasks/' + encodeURIComponent(task.id)
-  const scheduling = useFeed<Decision>(session, path + '/scheduling', refresh, 2500)
-  const timeline = useFeed<Timeline>(session, path + '/timeline', refresh, 2500)
-  const decision = scheduling.data?.task_id === task.id ? scheduling.data : undefined
-  const events = timeline.data?.task_id === task.id ? timeline.data.events : undefined
-  return (
-    <section className="ol-panel ol-detail">
-      <header>
-        <h2>调度诊断</h2>
-        <strong className="ol-source">{runType(task.runtime_type)}</strong>
-      </header>
-      <code>{task.id}</code>
-      <p>
-        {task.status} · {task.gpu_count} GPU · {task.gpu_model ?? '未指定卡型'}
-      </p>
-      <p>
-        入队 {task.queued_at ? dateTime(task.queued_at) : '—'}　分配{' '}
-        {task.assigned_at ? dateTime(task.assigned_at) : '—'}
-      </p>
-      <header>
-        <h3>调度尝试 · {decision?.attempts_total ?? '—'}</h3>
-        <Fresh feed={scheduling} />
-      </header>
-      {decision && (
+      {!access ? (
+        <Restricted />
+      ) : (
         <>
-          <p>
-            {decision.state} · 考虑过 {decision.considered_workers} 个节点{' '}
-            {decision.reason && ' · ' + decision.reason}
-          </p>
-          {Object.entries(decision.rejections).map(([reason, count]) => (
-            <div className="ol-reject" key={reason}>
-              <code>{reason}</code>
-              <b>× {count}</b>
+          {section === 'nodes' && (
+            <div className="ol-filters">
+              <label>
+                <Search />
+                <input
+                  type="search"
+                  placeholder="节点、标签、卡型或运行时"
+                  aria-label="搜索节点"
+                  value={filter}
+                  onChange={(e) => {
+                    setFilter(e.target.value)
+                    setPage(0)
+                  }}
+                />
+              </label>
             </div>
-          ))}
-          {!Object.keys(decision.rejections).length && <p>无已记录的拒绝原因</p>}
-          <small>按尝试聚合，可能多次统计同一节点。未提供逐机评分。</small>
+          )}
+          <div className="ol-node-grid">
+            {filtered.slice(current * pageSize, (current + 1) * pageSize).map((node) => (
+              <NodeCard
+                node={node}
+                key={node.id}
+                open={() => openNode(node.id)}
+                selected={section === 'nodes' && nodeId === node.id}
+              />
+            ))}
+          </div>
+          {nodeFeed.data && !filtered.length && (
+            <Empty>{nodes.length ? '没有匹配的节点' : '尚无注册节点'}</Empty>
+          )}
+          {nodes.length > 0 && (
+            <div className="ol-legend">
+              <span>预留</span>
+              <span>未预留</span>
+              <small>按数量示意 · 点节点查设备</small>
+            </div>
+          )}
+          {section === 'nodes' && <Pages count={pageCount} page={current} change={setPage} />}
         </>
       )}
-      <header>
-        <h3>生命周期</h3>
-        <Fresh feed={timeline} />
-      </header>
-      <ol>
-        {events?.map((item) => (
-          <li key={item.sequence}>
-            <time title={dateTime(item.created_at)}>{time(item.created_at)}</time>
-            <span>{item.event_type}</span>
-            <b>{item.status}</b>
-          </li>
-        ))}
-      </ol>
-      {events?.length === 0 && <p>暂无生命周期事件</p>}
-      <button onClick={() => setShowLogs(!showLogs)} aria-expanded={showLogs}>
-        <Terminal size={15} />
-        {showLogs ? '收起并清除日志' : '按需读取日志'}
-      </button>
-      {showLogs && <Logs session={session} refresh={refresh} path={path} task={task.id} />}
     </section>
   )
-}
-
-function Workspace({ session, refresh }: Connected) {
-  const [status, setStatus] = useState('')
-  const [stack, setStack] = useState<string[]>([])
-  const [selected, setSelected] = useState('')
-  const cursor = stack.at(-1)
-  const query = new URLSearchParams({ limit: '16' })
-  if (cursor) query.set('cursor', cursor)
-  if (status) query.set('status', status)
-  const tasks = useFeed<Page<Task>>(session, 'api/v1/tasks?' + query.toString(), refresh)
-  const queue = useFeed<Page<Task>>(session, 'api/v1/tasks?limit=1&status=queued', refresh)
-  const items = tasks.data?.items.filter((item) => item.project_id === session.project.id) ?? []
-  const task = items.find((item) => item.id === selected)
-  const canReadWorkers =
-    session.identity.role === 'owner' ||
-    session.identity.role === 'admin' ||
-    session.identity.kind === 'legacy'
+  const options = !command
+    ? []
+    : [
+        ...Object.entries(sections).map(([id, { label }]) => ({
+          text: '转到 ' + label,
+          select: () => {
+            go(id as Section)
+            toggle(false)
+          },
+        })),
+        ...nodes.map((n) => ({ text: '节点 · ' + n.id, select: () => openNode(n.id) })),
+        ...services.map((s) => ({ text: '服务 · ' + s.name, select: () => openService(s.id) })),
+        ...tasks.map((t) => ({ text: '任务 · ' + t.id, select: () => openTask(t.id) })),
+      ]
+        .filter((x) => x.text.toLowerCase().includes(query.toLowerCase()))
+        .slice(0, 24)
+  const issue =
+    identity.error || [taskFeed, nodeFeed, serviceFeed, quota].some((f) => f.error && f.stamp)
+  const stats = [
+    ['未终结任务', tasks.filter((t) => !terminal.has(t.status)).length, 'active'],
+    ['运行中', tasks.filter((t) => t.status === 'running').length, 'running'],
+    ['已入队', tasks.filter((t) => t.status === 'queued').length, 'queued'],
+    ['失败', tasks.filter((t) => t.status === 'failed').length, 'failed'],
+  ] as const
   return (
     <>
       <div className="ol-project">
-        <div>
-          <Fingerprint size={16} />
-          {session.project.name} · {session.identity.role ?? session.identity.kind}
-        </div>
-        <div>
-          已入队 <strong>{queue.data?.pagination.total ?? '—'}</strong>
-          <Fresh feed={queue} />
-        </div>
-        <small>本地时间 · 列表 5 秒 · 诊断 2.5 秒 · 分项采样</small>
-      </div>
-      <div className="ol-columns">
-        <section className="ol-panel">
-          <header>
-            <h2>项目任务 · {tasks.data?.pagination.total ?? '—'}</h2>
-            <Fresh feed={tasks} />
-          </header>
-          <select
-            aria-label="任务状态"
-            value={status}
-            onChange={(event) => {
-              setStatus(event.target.value)
-              setStack([])
-              setSelected('')
-            }}
-          >
-            <option value="">全部状态</option>
-            {[
-              'queued',
-              'pending',
-              'scheduling',
-              'assigned',
-              'running',
-              'failed',
-              'succeeded',
-              'cancelled',
-              'retrying',
-              'timed_out',
-            ].map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-          {items.map((item) => (
+        <strong>{session.project.name}</strong>
+        <span className="ol-role">{role ?? kind}</span>
+        <span className="ol-source">
+          {session.isolated ? '隔离任务 · Fake' : 'Mini API · 只读'}
+        </span>
+        <small>{session.isolated ? '任务 2 秒' : '列表 5 秒'} · 分项采样 · 本地时间</small>
+        {issue && (
+          <span role="status" className="ol-warning">
+            连接异常，正在重新核对
+          </span>
+        )}
+        {session.isolated && (
+          <div className="ol-tools">
+            <button className="ol-accent" disabled={busy} onClick={() => act('batch')}>
+              提交排队实验
+            </button>
+            <button disabled={busy} onClick={() => act('retry')}>
+              故障重试
+            </button>
             <button
-              key={item.id}
-              className="ol-task"
-              aria-pressed={selected === item.id}
-              title={item.id}
-              onClick={() => setSelected(item.id)}
+              disabled={busy}
+              onClick={() => act('lease')}
+              title="仅将新建 Fake 任务的首次租约提前到期"
             >
-              <span>
-                <code>{item.id.slice(0, 8)}</code>
-                <small>
-                  {runType(item.runtime_type)} · {item.gpu_count} GPU
-                </small>
-              </span>
-              <span>
-                <b>{item.status}</b>
-                <small title={dateTime(item.created_at)}>{time(item.created_at)}</small>
-              </span>
+              租约过期
+            </button>
+            <button disabled={busy} onClick={() => act('single')}>
+              单卡任务
+            </button>
+          </div>
+        )}
+      </div>
+      {(busy || notice) && (
+        <div role="status" className="ol-notice">
+          {busy ? '正在提交…' : notice}
+          {!busy && (
+            <button onClick={() => setNotice('')} aria-label="关闭通知">
+              <X />
+            </button>
+          )}
+        </div>
+      )}
+      {section === 'overview' && (
+        <>
+          {nodeFeed.data && nodes.length > 0 && (
+            <>
+              <Fleet workers={nodes} />
+              <div className="ol-caption">
+                全局库存 · CPU 和内存分母为可分配容量 · 含离线节点 · 无 GPU 利用率遥测{' '}
+                <Coverage feed={nodeFeed} />
+              </div>
+            </>
+          )}
+          <div className="ol-overview">
+            <div className="ol-stack">
+              {matrix}
+              <Tasks feed={taskFeed} openTask={openTask} access={access} compact />
+            </div>
+            <div className="ol-stack">
+              <section className="ol-panel">
+                <header>
+                  <h2>
+                    <Activity />
+                    项目负载
+                  </h2>
+                  <Coverage feed={taskFeed} />
+                </header>
+                <div className="ol-counts">
+                  {stats.map(([label, count, status]) => (
+                    <button key={label} onClick={() => showTasks(status)}>
+                      <span>{label}</span>
+                      <b>{taskFeed.data ? count : '—'}</b>
+                    </button>
+                  ))}
+                </div>
+                <LoadHistory samples={samples} />
+              </section>
+              <Quotas quota={quota} compact />
+              <Services feed={serviceFeed} open={openService} compact />
+            </div>
+          </div>
+        </>
+      )}
+      {section === 'nodes' && (
+        <div className="ol-split">
+          {matrix}
+          {access &&
+            (selectedNode ? (
+              <div className="ol-stack">
+                <NodeDetail
+                  key={selectedNode.id}
+                  node={selectedNode}
+                  tasks={tasks}
+                  openTask={openTask}
+                  session={session}
+                  refresh={refresh}
+                />
+                <div className="ol-caption">
+                  关联任务仅匹配当前已读取项目记录 <Coverage feed={taskFeed} />
+                </div>
+              </div>
+            ) : (
+              <Empty>
+                {nodeId ? '此节点已不在当前清单中' : '选择节点查看单卡预留、约束和关联任务'}
+              </Empty>
+            ))}
+        </div>
+      )}
+      {section === 'tasks' && (
+        <div className="ol-split">
+          <div className="ol-stack">
+            <Tasks
+              key={scope}
+              initial={scope}
+              feed={taskFeed}
+              openTask={openTask}
+              access={access}
+              selected={taskId}
+            />
+            {!access ? (
+              <Restricted />
+            ) : nodeFeed.data && !nodes.length ? (
+              <Empty>尚无注册节点</Empty>
+            ) : null}
+          </div>
+          {selectedTask ? (
+            <TaskDetail
+              key={taskId}
+              session={session}
+              refresh={refresh}
+              task={selectedTask}
+              access={access}
+              openNode={openNode}
+              cancel={session.isolated && !busy ? setConfirm : undefined}
+            />
+          ) : (
+            <Empty>
+              {taskId
+                ? '正在核对任务，当前读取范围中暂无此 ID'
+                : '选择任务查看调度、执行和恢复记录'}
+            </Empty>
+          )}
+        </div>
+      )}
+      {section === 'gateway' && (
+        <GatewayPanel
+          session={session}
+          refresh={refresh}
+          openService={openService}
+          services={services}
+        />
+      )}
+      {section === 'services' && (
+        <div className="ol-split">
+          <div className="ol-stack">
+            <Services feed={serviceFeed} open={openService} />
+            <Quotas quota={quota} />
+          </div>
+          {selectedService ? (
+            <ServiceDetail
+              key={serviceId}
+              service={selectedService}
+              access={access}
+              session={session}
+              refresh={refresh}
+              openNode={openNode}
+            />
+          ) : (
+            <Empty>选择服务查看部署代次与副本健康</Empty>
+          )}
+        </div>
+      )}
+      <dialog ref={dialog} aria-label="命令面板" onCancel={() => toggle(false)}>
+        <div className="ol-tools">
+          <Search />
+          <input
+            aria-label="搜索命令和对象"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="按任务 ID、节点或服务名搜索"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') options[0]?.select()
+            }}
+          />
+          <button aria-label="关闭面板" onClick={() => toggle(false)}>
+            <X />
+          </button>
+        </div>
+        {command &&
+          options.map((o, i) => (
+            <button key={i} className="ol-list" onClick={o.select}>
+              {o.text}
+              <ChevronRight />
             </button>
           ))}
-          {tasks.data && items.length === 0 && <p>当前范围内没有任务</p>}
-          <Pager
-            stack={stack}
-            change={(page) => {
-              setStack(page)
-              setSelected('')
-            }}
-            next={tasks.data?.pagination.next_cursor}
-          />
-        </section>
-        {task ? (
-          <Details key={task.id} session={session} refresh={refresh} task={task} />
-        ) : (
-          <section className="ol-panel ol-empty">
-            <CircleDot size={24} />
-            <h2>选择一个项目任务</h2>
-            <p>
-              查看调度拒因、状态变更与执行日志。执行类型以任务记录为准，无法推断物理设备实测结果。
-            </p>
-          </section>
-        )}
-        {canReadWorkers ? (
-          <Inventory session={session} refresh={refresh} />
-        ) : (
-          <section className="ol-panel ol-empty">
-            <LockKeyhole size={22} />
-            <h2>全局库存受限</h2>
-            <p>当前角色没有 WORKER_READ 权限，未请求节点数据。</p>
-          </section>
-        )}
-      </div>
+        {command && !options.length && <Empty>当前已读对象中没有匹配项</Empty>}
+      </dialog>
+      <dialog ref={cancelDialog} aria-label="确认取消" onCancel={() => setConfirm('')}>
+        <h2>取消隔离环境中的任务？</h2>
+        <p>
+          <code>{confirm}</code>
+        </p>
+        <p>请求会由 Mini 控制面处理，任务可能在确认前结束。</p>
+        <div className="ol-tools">
+          <button onClick={() => setConfirm('')} disabled={busy}>
+            返回
+          </button>
+          <button className="ol-danger" disabled={busy} onClick={() => act('cancel')}>
+            确认取消
+          </button>
+        </div>
+      </dialog>
     </>
   )
 }
 
 export default function Live({ onBack }: { onBack: () => void }) {
   const [session, setSession] = useState<Session | null>(null)
-  const [refresh, setRefresh] = useState(0)
-  const [connecting, setConnecting] = useState(false)
-  const [error, setError] = useState('')
+  const [refresh, setRefresh] = useState(0),
+    [connecting, setConnecting] = useState(false),
+    [error, setError] = useState('')
+  const [section, setSection] = useState<Section>('overview'),
+    [command, setCommand] = useState(false)
   const attempt = useRef<AbortController | null>(null)
-  const secure = window.isSecureContext
+  const logout = useRef<(() => void) | null>(null)
   function disconnect(message = '') {
     attempt.current?.abort()
+    logout.current?.()
+    logout.current = null
     setSession(null)
     setConnecting(false)
     setError(message)
+    setSection('overview')
+    setCommand(false)
   }
   useEffect(() => {
     const clear = () => disconnect()
@@ -566,128 +614,255 @@ export default function Live({ onBack }: { onBack: () => void }) {
     return () => {
       window.removeEventListener('pagehide', clear)
       attempt.current?.abort()
+      logout.current?.()
+      logout.current = null
     }
   }, [])
-
-  async function connect(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!control || !secure || connecting) return
-    const field = event.currentTarget.querySelector('input')!
-    const key = field.value.trim()
-    field.value = ''
-    if (!key) return
+  useEffect(() => {
+    function keys(e: KeyboardEvent) {
+      if (
+        session &&
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === 'k' &&
+        !document.querySelector('dialog[open]')
+      ) {
+        e.preventDefault()
+        setCommand(true)
+      }
+    }
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  }, [session])
+  async function connect(supplied?: string) {
+    if (!control || !window.isSecureContext || connecting || (!demo && !supplied)) return
     disconnect()
     const controller = new AbortController()
     attempt.current = controller
     const { signal } = controller
     setConnecting(true)
     try {
-      const identity = await read<Identity>('api/v1/auth/whoami', signal, key)
-      const project = await read<Project>('api/v1/projects/current', signal, key)
+      const isolated = !supplied && demo
+      const key =
+        supplied ??
+        (await request<{ api_key: string }>('observatory-demo/session', signal, undefined, {}))
+          .api_key
+      if (signal.aborted) return
+      if (!key || typeof key !== 'string') throw new ReadError(401)
+      if (isolated)
+        logout.current = () => {
+          void request('observatory-demo/logout', new AbortController().signal, key, {}).catch(
+            () => {},
+          )
+        }
+      const identity = await request<Identity>('api/v1/auth/whoami', signal, key)
+      const project = await request<Project>('api/v1/projects/current', signal, key)
       if (signal.aborted) return
       if (!project.id || identity.project_id !== project.id) throw new ReadError(403)
+      // A refused endpoint stays blocked until explicit reauthentication.
+      const forbidden = new Set<string>()
+      async function access<T>(path: string, readSignal: AbortSignal, data?: Post) {
+        const endpoint = path.split('?')[0]
+        if (forbidden.has(endpoint)) throw new ReadError(403)
+        try {
+          const response = await request<T>(path, AbortSignal.any([signal, readSignal]), key, data)
+          if (
+            response &&
+            typeof response === 'object' &&
+            'project_id' in response &&
+            response.project_id !== project.id
+          )
+            throw new ReadError(403)
+          return response
+        } catch (e) {
+          if (e instanceof ReadError && e.status === 403) forbidden.add(endpoint)
+          if (
+            !signal.aborted &&
+            !readSignal.aborted &&
+            e instanceof ReadError &&
+            (e.status === 401 || (e.status === 403 && path === 'api/v1/auth/whoami'))
+          )
+            disconnect(failure(e))
+          throw e
+        }
+      }
       setSession({
         identity,
         project,
-        async get<T>(path: string, readSignal: AbortSignal) {
-          try {
-            return await read<T>(path, AbortSignal.any([signal, readSignal]), key)
-          } catch (error) {
-            if (
-              !signal.aborted &&
-              !readSignal.aborted &&
-              error instanceof ReadError &&
-              [401, 403].includes(error.status)
-            ) {
-              disconnect(failure(error))
-            }
-            throw error
-          }
+        isolated,
+        get: access,
+        generate: async (prompt, stream, max, cancel) => {
+          if (!isolated || !demo) throw new ReadError(403)
+          const response = await fetch(new URL('v1/chat/completions', apiRoot), {
+            method: 'POST',
+            redirect: 'error',
+            mode: 'same-origin',
+            credentials: 'omit',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+            signal: AbortSignal.any([signal, cancel, AbortSignal.timeout(120000)]),
+            body: JSON.stringify({
+              model: 'observatory-cpu',
+              messages: [{ role: 'user', content: prompt }],
+              stream,
+              max_tokens: max,
+            }),
+          })
+          if (response.status === 401) disconnect('凭据已失效')
+          return response
+        },
+        post: (path, data) => {
+          if (!isolated) return Promise.reject(new ReadError(403))
+          return access(path, signal, data)
         },
       })
-    } catch (error) {
-      if (!signal.aborted) disconnect(failure(error))
+    } catch (e) {
+      if (!signal.aborted) disconnect(failure(e))
     } finally {
       if (!signal.aborted) setConnecting(false)
     }
   }
-
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const field = e.currentTarget.querySelector('input')!
+    const key = field.value.trim()
+    field.value = ''
+    if (key) void connect(key)
+  }
   return (
     <main className="obs-live">
       <div className="ol-bar">
-        {!control && (
-          <button onClick={onBack}>
-            <ArrowLeft size={16} /> 返回实验室
-          </button>
-        )}
         <strong>
-          Observatory <span>/ 控制面</span>
+          <img alt="" src="./mark.svg" width="27" />
+          Observatory
         </strong>
-        {control && (
-          <>
-            <a href={new URL('workbench', apiRoot).href} target="_blank" rel="noopener noreferrer">
-              Workbench <ArrowUpRight size={14} />
-            </a>
-            <button onClick={() => setRefresh((n) => n + 1)}>
-              <RefreshCw size={15} /> 刷新
-            </button>
-            {session && (
-              <button onClick={() => disconnect()}>
-                <Power size={15} /> 断开
+        {session && (
+          <nav>
+            {Object.entries(sections).map(([key, { label, icon: Icon }]) => (
+              <button
+                key={key}
+                aria-current={key === section ? 'page' : undefined}
+                onClick={() => setSection(key as Section)}
+              >
+                <Icon />
+                {label}
               </button>
-            )}
-          </>
+            ))}
+          </nav>
         )}
+        <div className="ol-tools">
+          {session && (
+            <button title="命令面板 Ctrl+K" aria-label="命令面板" onClick={() => setCommand(true)}>
+              <Search />
+              <kbd>Ctrl K</kbd>
+            </button>
+          )}
+          {(!control || demo) && (
+            <button
+              onClick={() => {
+                disconnect()
+                onBack()
+              }}
+            >
+              <FlaskConical />
+              调度实验室
+            </button>
+          )}
+          {control && (
+            <>
+              <a
+                href={new URL('workbench', apiRoot).href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Workbench
+                <ArrowUpRight />
+              </a>
+              <button onClick={() => setRefresh((n) => n + 1)}>
+                <RefreshCw />
+                刷新
+              </button>
+              {session && (
+                <button onClick={() => disconnect()}>
+                  <Power />
+                  断开
+                </button>
+              )}
+            </>
+          )}
+        </div>
       </div>
       <div className="ol-body">
         {control && <HealthStrip refresh={refresh} />}
         {session ? (
-          <Workspace session={session} refresh={refresh} />
+          <Workspace
+            session={session}
+            refresh={refresh}
+            section={section}
+            go={setSection}
+            command={command}
+            toggle={setCommand}
+            close={disconnect}
+            refreshNow={() => setRefresh((n) => n + 1)}
+          />
         ) : (
           <div className="ol-intro">
             <section className="ol-login">
               <div className="ol-kicker">
-                <CircleDot size={15} />
-                {control ? 'CONTROL PLANE / READ ONLY' : 'LOCAL LAB / SIMULATION'}
+                <CircleDot />
+                {control
+                  ? demo
+                    ? 'CONTROL PLANE / LOCAL'
+                    : 'CONTROL PLANE / READ ONLY'
+                  : 'LOCAL LAB / SIMULATION'}
               </div>
-              <h1>{control ? '连接当前项目' : '控制面接入'}</h1>
+              <h1>{control ? (demo ? '本机联合演示' : '连接当前项目') : '控制面接入'}</h1>
               {!control ? (
                 <>
                   <p>当前处于独立实验模式，不读取在线节点、任务或日志。</p>
                   <button className="ol-accent" onClick={onBack}>
-                    <ArrowLeft size={16} /> 返回调度实验
+                    <ArrowLeft />
+                    返回调度实验
+                  </button>
+                </>
+              ) : !window.isSecureContext ? (
+                <p role="alert">请使用 HTTPS 或本机回环地址连接。当前页面不接收密钥。</p>
+              ) : demo ? (
+                <>
+                  <p>
+                    连接运行中的 Mini 调度器与 Worker。使用 SQLite、FakeRedis 和替身
+                    GPU，支持在隔离项目内提交、取消任务并调查调度过程。
+                  </p>
+                  <button className="ol-accent" disabled={connecting} onClick={() => connect()}>
+                    <Power />
+                    {connecting ? '连接中…' : '进入隔离演示'}
                   </button>
                 </>
               ) : (
                 <>
                   <code>{apiRoot.href}</code>
-                  {!secure ? (
-                    <p role="alert">请使用 HTTPS 或本机回环地址连接。当前页面不接收密钥。</p>
-                  ) : (
-                    <form onSubmit={connect} autoComplete="off">
-                      <label>
-                        项目 API Key
-                        <input
-                          type="password"
-                          autoComplete="off"
-                          required
-                          disabled={connecting}
-                          aria-label="项目 API Key"
-                        />
-                      </label>
-                      <small>密钥仅存于此页面内存。断开或刷新后需重新输入。</small>
-                      {error && (
-                        <p className="ol-warning" role="alert">
-                          {error}
-                        </p>
-                      )}
-                      <button className="ol-accent" disabled={connecting}>
-                        <LockKeyhole size={15} />
-                        {connecting ? '验证身份中…' : '只读连接'}
-                      </button>
-                    </form>
-                  )}
+                  <form onSubmit={submit} autoComplete="off">
+                    <label>
+                      项目 API Key
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        required
+                        disabled={connecting}
+                        aria-label="项目 API Key"
+                      />
+                    </label>
+                    <small>密钥仅存于此页面内存。断开或刷新后需重新输入。</small>
+                    <button className="ol-accent" disabled={connecting}>
+                      <LockKeyhole />
+                      {connecting ? '验证身份中…' : '只读连接'}
+                    </button>
+                  </form>
                 </>
+              )}
+              {error && (
+                <p className="ol-warning" role="alert">
+                  {error}
+                </p>
               )}
             </section>
             <Guide local={!control} />

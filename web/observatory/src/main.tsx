@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useMemo } from 'react'
+import Research from './Research'
+import { useEffectEvent, useEffect, useRef, useState, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Activity,
@@ -89,7 +90,7 @@ function App() {
     [t, setT] = useState(0),
     [speed, setSpeed] = useState(1),
     [playing, play] = useState(false)
-  const [modal, show] = useState<'' | 'editor' | 'library' | 'save' | 'help'>('')
+  const [modal, show] = useState<'' | 'editor' | 'library' | 'save' | 'help' | 'research'>('')
   const [library, setLibrary] = useState(historyList),
     [recent, setRecent] = useState<RecordItem[]>([])
   const [against, setAgainst] = useState<RecordItem>()
@@ -144,7 +145,13 @@ function App() {
           expected.engine === data.engine &&
           expected.input_digest === data.input_digest &&
           policies.every(
-            (k) => JSON.stringify(expected.results?.[k]) === JSON.stringify(data.results[k]),
+            (k) =>
+              JSON.stringify(expected.results?.[k]) ===
+              JSON.stringify(
+                expected.results?.[k] && !('blocking' in expected.results[k])
+                  ? { ...data.results[k], blocking: undefined }
+                  : data.results[k],
+              ),
           )
         setNote(
           same
@@ -195,7 +202,10 @@ function App() {
           cursor = 0
           hold = 0
         }
-      } else cursor = Math.min(end, cursor + (Math.min(100, now - last) * speed) / 1000)
+      } else {
+        const next = times.find((x) => x > cursor) ?? end
+        cursor = Math.min(next, cursor + (Math.min(100, now - last) * speed) / 1000)
+      }
       last = now
       setT(cursor)
       if (cursor >= end && !loop) play(false)
@@ -203,33 +213,41 @@ function App() {
     }
     id = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(id)
-  }, [playing, speed, end, loop])
+  }, [playing, speed, end, loop, times])
   useEffect(() => {
     function keys(e: KeyboardEvent) {
-      if (
-        modal ||
-        live ||
-        busy ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.altKey ||
-        (e.target as HTMLElement)?.closest('input,select,textarea,summary')
-      )
-        return
-      if (e.code === 'Space' && (e.target as HTMLElement)?.closest('button:not(.play)')) return
-      if (e.code === 'Space') {
-        e.preventDefault()
-        toggle()
-      }
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        e.preventDefault()
-        step(e.key === 'ArrowLeft' ? -1 : 1)
-      }
-      if (e.key === 'e' && run) show('editor')
-      if (e.key === '?') show('help')
+      handleKeys(e)
     }
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
+  }, [])
+  const handleKeys = useEffectEvent((e: KeyboardEvent) => {
+    if (!modal && !live && !busy && run && (e.ctrlKey || e.metaKey) && e.key === 'k') {
+      e.preventDefault()
+      show('research')
+      return
+    }
+    if (
+      modal ||
+      live ||
+      busy ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey ||
+      (e.target as HTMLElement)?.closest('input,select,textarea,summary')
+    )
+      return
+    if (e.code === 'Space' && (e.target as HTMLElement)?.closest('button:not(.play)')) return
+    if (e.code === 'Space') {
+      e.preventDefault()
+      toggle()
+    }
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault()
+      step(e.key === 'ArrowLeft' ? -1 : 1)
+    }
+    if (e.key === 'e' && run) show('editor')
+    if (e.key === '?') show('help')
   })
   function choose(p: Policy, i: number) {
     const next = [...pair]
@@ -295,7 +313,9 @@ function App() {
           className="navlink"
           onClick={() => {
             play(false)
-            setLive(true)
+            if (['8892', '18892'].includes(location.port) && location.hostname === '127.0.0.1')
+              location.assign(`http://127.0.0.1:${Number(location.port) - 1}/observatory/`)
+            else setLive(true)
           }}
         >
           <Network />
@@ -306,6 +326,10 @@ function App() {
           <i />
           仿真 · Simulation
         </span>
+        <button title="研究工具 · Ctrl K" disabled={!run || busy} onClick={() => show('research')}>
+          <Activity />
+          研究
+        </button>
         <button title="使用说明" aria-label="使用说明" onClick={() => show('help')}>
           <BookOpen />
         </button>
@@ -463,7 +487,15 @@ function App() {
           onRun={(s) => execute(s, '自定义实验')}
         />
       )}
-      {modal && modal !== 'editor' && (
+      {modal === 'research' && run && (
+        <Research
+          run={run}
+          history={[...recent, ...library]}
+          close={() => show('')}
+          apply={execute}
+        />
+      )}
+      {modal && modal !== 'research' && modal !== 'editor' && (
         <dialog ref={dialog} onCancel={() => show('')} className="popup">
           <div className="row">
             <h3>
@@ -587,12 +619,13 @@ function App() {
                 点击卡槽或甘特条检查任务；时间游标展示该时刻全部事件处理完毕的状态。甘特图及统计涵盖整次运行，检查器显示最近一次尝试。首次分歧依据放置节点或动作，可能早于出现等待的时刻。
               </p>
               <p>
-                空格 播放 / 暂停　← → 上一 / 下一事件时刻　E 编辑
+                空格 播放 / 暂停　← → 上一 / 下一事件时刻　E 编辑　Ctrl K
+                研究工具　点击倍数缩放甘特图
                 <br />
                 同一时刻完成先于到达，再按优先级、到达时间和编号择优。圆环代表所选任务，实线表示运行节点，虚线表示排队，进度条是执行时间占比。节点
                 N01 对应引擎编号 0，槽位只示意数量。
               </p>
-              <p>Observatory 0.1.0 · Mini AI Cloud · 本机离散事件仿真</p>
+              <p>Observatory 0.3.1 · Mini AI Cloud · 本机离散事件仿真</p>
             </>
           )}
         </dialog>
@@ -601,4 +634,15 @@ function App() {
   )
 }
 const control = document.querySelector('meta[name="observatory-mode"][content="control"]')
-createRoot(document.getElementById('root')!).render(control ? <Live onBack={() => {}} /> : <App />)
+createRoot(document.getElementById('root')!).render(
+  control ? (
+    <Live
+      onBack={() => {
+        if (document.querySelector('meta[name="observatory-demo"]'))
+          location.assign(location.port === '18891' ? 'http://127.0.0.1:18892/' : 'http://127.0.0.1:8892/')
+      }}
+    />
+  ) : (
+    <App />
+  ),
+)

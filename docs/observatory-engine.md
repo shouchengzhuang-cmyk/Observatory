@@ -1,8 +1,22 @@
 # Observatory 调度引擎与实验复核
 
+## O1 指标与复现
+
+保留 summary.fragmented_gpu_seconds。每段时长 Δt 内，若队首需求为 q，各节点空闲为 fᵢ，旧指标对所有 fᵢ < q 的节点累加 fᵢΔt。新增 results[策略].blocking，只在完整轨迹下有效。按每个时刻全部事件处理后的队首计算。
+
+|条件|累计字段|
+|---|---|
+|Σfᵢ < q|shortage_seconds 加 Δt|
+|Σfᵢ ≥ q 且 max fᵢ < q|fragmented_seconds 加 Δt，strict_gpu_seconds 加 ΣfᵢΔt|
+|至少一台有足够卡但均不能放置|side_seconds 加 Δt。对所有卡数可行节点收集全部违反项。单一原因归 cpu_seconds、memory_seconds 或 concurrency_seconds，至少两种归 mixed_seconds|
+
+前两项是 GPU 容量分类，最后一项才检查伴随约束。算法不反推现实型号或拓扑。浏览器依据轨迹独立重放；候选列表只显示首拒因，混合时长以服务端全部约束复算为准。队首阻塞时间与所有任务等待之和口径不同。
+
+“研究”支持任意非负权重（每项最多一百万，至少一项正值）。使用历史估计时由操作者保证样本与评估数据分离。批量对照固定集群和先验，连续种子经 fmix32 打散后用 LCG32 抽样。每组 16 个任务，1–16 组，共用三策略输入。按合并样本排序取向上取整秩，吞吐量为完成数除以各组工期之和，分配率按工期加权。批次 JSON 包含生成器版本、起始种子、每组输入、结果和轨迹。复算单组可从 runs 数组取出该对象保存为 JSON 导入；批次整体可用相同先验、集群、种子和组数重跑。分位数与引擎摘要插值口径分列理解。
+
 ## 从输入到回放
 
-实验服务只调用 [scheduler/simulator.py](../scheduler/simulator.py) 的 `simulate`。主线 `9ef5dbf` 已有离散事件循环、优先级队列、Binpack、Spread、可选抢占和聚合指标。本次新增只读事件回调、候选评分快照、Fit 实验策略以及输入边界检查。在线调度器不使用 Fit，`compare_policies(config)` 默认仍只比较两条基线。
+实验服务只调用 [observatory/engine/simulator.py](../observatory/engine/simulator.py) 的 `simulate`。主线 `9ef5dbf` 已有离散事件循环、优先级队列、Binpack、Spread、可选抢占和聚合指标。本次新增只读事件回调、候选评分快照、Fit 实验策略以及输入边界检查。在线调度器不使用 Fit，`compare_policies(config)` 默认仍只比较两条基线。
 
 每个时刻先释放完成的任务，再接纳到达的任务。等待队列按请求卡数分组，每组按优先级降序、到达时间升序、任务 ID 升序排列。调度器按同样规则遍历各组队首，某组阻塞时可以尝试下一组，每放入一项便重排队首。每次选机依次过滤卡数、CPU、内存和并发，只记录首个未通过的约束。每个任务必须完整放在一台机器上。
 

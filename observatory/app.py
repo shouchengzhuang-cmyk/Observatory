@@ -18,7 +18,8 @@ from starlette.middleware.base import RequestResponseEndpoint
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import Response
 
-from scheduler.simulator import (
+from observatory.diagnosis import diagnose
+from observatory.engine.simulator import (
     SchedulingPolicy,
     SimulatedJob,
     SimulationConfig,
@@ -26,7 +27,7 @@ from scheduler.simulator import (
     simulate,
 )
 
-VERSION = "0.1.0"
+VERSION = "0.3.1"
 ENGINE = "mini-ai-cloud.simulator/obs-1"
 STATIC = Path(__file__).resolve().parents[1] / "web" / "observatory" / "dist"
 app = FastAPI(title="Observatory Lab", version=VERSION, docs_url=None, redoc_url=None)
@@ -59,12 +60,22 @@ class Scenario(StrictModel):
     cluster: Cluster
     jobs: list[Job] = Field(min_length=1, max_length=64)
     fit_target: int = Field(ge=0, le=16)
+    fit_weights: list[float] | None = Field(
+        default=None, min_length=1, max_length=16, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def validate_capacity(self) -> Self:
         if len({j.id for j in self.jobs}) != len(self.jobs):
             raise ValueError("任务编号重复")
         c = self.cluster
+        if self.fit_weights is not None and (
+            self.fit_target != 0
+            or len(self.fit_weights) != c.gpus_per_worker
+            or not any(self.fit_weights)
+            or any(not 0 <= w <= 1000000 for w in self.fit_weights)
+        ):
+            raise ValueError("权重须逐卡数指定且非负、非全零；单点目标须设为 0")
         if self.fit_target > c.gpus_per_worker:
             raise ValueError("预期卡数超过单机容量")
         for j in self.jobs:
@@ -87,6 +98,7 @@ class Result(BaseModel):
     summary: dict[str, float | int | str]
     events: list[TraceEvent]
     trace_available: bool
+    blocking: dict[str, float] | None = None
 
 
 class Experiment(BaseModel):
@@ -100,7 +112,8 @@ class Experiment(BaseModel):
 
 def error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(
-        {"error": {"code": code, "message": message, "request_id": uuid4().hex}}, status_code=status
+        {"error": {"code": code, "message": message, "request_id": uuid4().hex}},
+        status_code=status,
     )
 
 
@@ -112,7 +125,9 @@ async def http_error(request: Request, exc: HTTPException) -> Response:
 
 
 @app.exception_handler(RequestValidationError)
-async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+async def validation_error(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
     problem = exc.errors()[0]
     location = ".".join(str(v) for v in problem["loc"][:5])[:80]
     return error(422, "INVALID_WORKLOAD", f"{location} · {problem['msg'][:120]}")
@@ -160,9 +175,15 @@ def calculate(data: Compare) -> Experiment:
     config = SimulationConfig(**s.cluster.model_dump(), job_count=len(s.jobs))
     jobs = tuple(SimulatedJob(**job.model_dump()) for job in s.jobs)
     weights = (
-        tuple(float(r == s.fit_target) for r in range(1, config.gpus_per_worker + 1))
-        if s.fit_target
-        else None
+        tuple(s.fit_weights)
+        if s.fit_weights
+        else (
+            tuple(
+                float(r == s.fit_target) for r in range(1, config.gpus_per_worker + 1)
+            )
+            if s.fit_target
+            else None
+        )
     )
     results: dict[SchedulingPolicy, Result] = {}
     policies: tuple[SchedulingPolicy, ...] = ("binpack", "spread", "fit")
@@ -175,10 +196,21 @@ def calculate(data: Compare) -> Experiment:
             trace_sink=events.append if data.include_trace else None,
             fit_weights=weights if policy == "fit" else None,
         )
-        summary = {k: v for k, v in result.to_dict().items() if not k.startswith("simulator_")}
-        results[policy] = Result(summary=summary, events=events, trace_available=data.include_trace)
-    canonical = json.dumps(s.model_dump(), sort_keys=True, separators=(",", ":")).encode()
-    return Experiment(input=s, input_digest=hashlib.sha256(canonical).hexdigest(), results=results)
+        summary = {
+            k: v for k, v in result.to_dict().items() if not k.startswith("simulator_")
+        }
+        results[policy] = Result(
+            summary=summary,
+            events=events,
+            trace_available=data.include_trace,
+            blocking=diagnose(config, jobs, events) if data.include_trace else None,
+        )
+    canonical = json.dumps(
+        s.model_dump(), sort_keys=True, separators=(",", ":")
+    ).encode()
+    return Experiment(
+        input=s, input_digest=hashlib.sha256(canonical).hexdigest(), results=results
+    )
 
 
 @app.post("/lab/v1/compare", response_model=Experiment)
@@ -191,4 +223,6 @@ def compare(data: Compare) -> Experiment | Response:
         slots.release()
 
 
-app.mount("/", StaticFiles(directory=STATIC, html=True, check_dir=False), name="observatory")
+app.mount(
+    "/", StaticFiles(directory=STATIC, html=True, check_dir=False), name="observatory"
+)

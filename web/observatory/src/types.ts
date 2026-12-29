@@ -14,7 +14,7 @@ export type Cluster = {
   worker_memory_mb: number
   worker_concurrency: number
 }
-export type Scenario = { cluster: Cluster; jobs: Job[]; fit_target: number }
+export type Scenario = { cluster: Cluster; jobs: Job[]; fit_target: number; fit_weights?: number[] }
 export type Policy = 'binpack' | 'spread' | 'fit'
 export type Candidate = {
   node: number
@@ -39,7 +39,12 @@ export type Summary = {
   peak_active_workers: number
   completed_jobs: number
 }
-export type Result = { summary: Summary; events: Tick[]; trace_available: boolean }
+export type Result = {
+  blocking?: Record<string, number> | null
+  summary: Summary
+  events: Tick[]
+  trace_available: boolean
+}
 export type Run = {
   schema_version: 'lab.v1'
   engine: string

@@ -6,7 +6,7 @@
 
 |层|源码与约束|
 |---|---|
-|执行|[scheduler/simulator.py](../scheduler/simulator.py) 中的 simulate。输入排序后冻结为 SimulatedJob 元组。事件回调默认关闭。无浏览器逻辑参与选机|
+|执行|[observatory/engine/simulator.py](../observatory/engine/simulator.py) 中的 simulate。输入排序后冻结为 SimulatedJob 元组。事件回调默认关闭。无浏览器逻辑参与选机|
 |接口|[observatory/app.py](../observatory/app.py) 的 Compare、Scenario 和 Experiment 定义 lab.v1。启动后可读 /openapi.json。仅回环同源，拒绝非 JSON、过大请求、无效容量及多余字段。并发计算上限 4，忙时返回 429|
 |回放|[model.ts](../web/observatory/src/model.ts) 按原顺序先处理同一模拟时刻的全部真实事件，再生成该时刻快照。两个策略的事件时刻取并集。到达、受阻不会消耗卡槽。帧间只推进经过时长、累计卡秒和任务进度|
 |交互|[Views.tsx](../web/observatory/src/Views.tsx) 共享游标、任务和选中策略。图中连线表达任务放置，非物理互联。两节点以内、每机至多四卡显示路径图，更多资源使用可滚动矩阵。时间轴的淡色部分为本轮已经算出的未来区段|
@@ -15,7 +15,7 @@
 
 ### API 使用示例
 
-本地服务启动后，以 JSON 向 `POST /lab/v1/compare` 提交以下请求。fit_target 为 0 时采用均匀先验，非零时指定未来重点需求的单机卡数。
+本地服务启动后，以 JSON 向 `POST /lab/v1/compare` 提交以下请求。fit_target 为 0 时采用 fit_weights，省略权重时使用均匀先验，非零时指定未来重点需求的单机卡数。
 
 ```json
 {
@@ -28,7 +28,9 @@
 }
 ```
 
-## 现场验证
+## C0 历史验证
+
+当前分支实测见 [O1 验收记录](acceptance.md)。
 
 - Windows 11 x64，Python 3.14.4，Node 24，Chromium。独立仓 74 项 Python 回归。Mini 工作树合并引擎、接口、只读门户与 Workbench 共 93 项，包含前述 74 项。未跑 Mini 全部集成测试。
 - 5 项前端模型测试覆盖同刻完成与重新分配、容量守恒、排序、过载积分、空轨迹和分歧。11 项 Playwright 用例覆盖三个预设、编辑校验、重算、切换策略、播放与键盘、历史、导入篡改、断网恢复、汇总模式、三档视觉基线、动画循环和压力回归。压力路径连续编辑重算 20 次，载入 16 节点 × 16 卡、64 任务，核对卡槽、甘特条数与脚本错误。
@@ -37,9 +39,3 @@
 - O1 在独立临时项目使用 Mini FastAPI、内存 SQLite 与 FakeRedis 验证。创建 Fake 类型任务并观察入队、时间线、空日志、角色差异和退出清除。无运行中 Worker、真实 GPU 或生产凭据。本轮不声称已验证生产负载、遥测、全链路追踪或真机恢复。
 
 [算法与基准](observatory-engine.md) 包含指标定义、时间分位数、80 组基线对照和实际策略反例。接口在高密度测试下测得 P95 108.01 ms，口径为进程内 ASGI 调用。3 秒是目标机测试门槛，没有服务端硬超时中断。
-
-## 后续
-
-1. O1 持续完善只读连接，使用带项目授权的实际部署验证日志切换、断线与权限撤销。
-2. O2 接入有来源、版本和可见范围的调度批次，补充设备级库存和缺失证据提示。O3、O4 再处理租约恢复、写操作防重与推理请求诊断。
-3. O5 通过授权快照与外部 GPU Scheduler Lab 文件契约评估异构可放置性。当前 Fit 只评估同构 GPU 份数损失。HDWPL 的模板约束、历史窗口估权、MCC 最小干预和配对消融均待验证。建议固定随机流，对比无惩罚、均匀、条件权重及反事实门控，分别报告等待分位数、抢占代价与公平性。
