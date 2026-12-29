@@ -140,5 +140,6 @@ jobs:
           name: playwright-failures
           path: |
             Convergence/web/observatory/test-results/**/*.png
+            Convergence/build/storm-web/**/test-failed-*.png
             Convergence/build/storm-real/**/*.png
           retention-days: 3

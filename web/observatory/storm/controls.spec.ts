@@ -664,10 +664,43 @@ test('fixture · history heat probe reads actual samples without moving replay',
   runs[0].status = 'completed'
   await expect(button(page, '回放')).toBeEnabled()
   await button(page, '历史').click()
+  // Reopening the same run must not expose the old controls or a partial heatmap.
+  async function hold(pattern: RegExp) {
+    let release!: () => void
+    const ready = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route(
+      pattern,
+      async (route) => {
+        await ready
+        await route.fallback()
+      },
+      { times: 1 },
+    )
+    return { started: page.waitForRequest(pattern), release }
+  }
+  const snapshot = await hold(/\/runs\/fixture-1$/)
+  const second = await hold(/\/events\?after=50&/)
   await page.locator('.st-history button').click()
+  try {
+    await snapshot.started
+    await expect(page.getByLabel('采样位置')).toBeDisabled()
+    snapshot.release()
+    // The first 25 samples start at 0 s, the final 36 at 0.1 s.
+    await second.started
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(button(page, '热力图')).toHaveCount(0)
+    await expect(page.locator('.st-status')).toContainText('读取历史 · 50 条事件')
+  } finally {
+    snapshot.release()
+    second.release()
+  }
   await expect(button(page, '回放')).toBeEnabled()
+  await expect(page.getByLabel('采样位置')).toHaveValue('36')
   await button(page, '热力图').click()
   const probe = page.getByLabel('查看热图采样')
+  await expect(probe).toHaveAttribute('max', '35')
   await probe.press('Home')
   await expect(page.locator('.st-probe')).toContainText('0.1 s')
   await expect(page.locator('.st-reading').first()).toContainText('完成 1')

@@ -44,7 +44,7 @@ export default function Storm() {
     [draft, edit] = useState<Config>(),
     [runs, history] = useState<Summary[]>([])
   const [run, update] = useState<Snapshot>(),
-    [events, append] = useState<Entry[]>([]),
+    [received, append] = useState<Entry[]>([]),
     [loaded, done] = useState(false)
   const [modal, open] = useState<Modal>(),
     [busy, pending] = useState(false),
@@ -69,6 +69,9 @@ export default function Storm() {
   const runId = run?.run_id
   const running = active(run)
   const replay = !!run && !running && loaded
+  // The history window must not shift under a selected sample as pages arrive.
+  const loadingHistory = historic && !running && !loaded
+  const events = loadingHistory ? [] : received
   const track = useMemo(
     () =>
       events
@@ -283,11 +286,13 @@ export default function Storm() {
   const title = batch ? (batch.second ? 'B · Spread' : 'A · Pack') : run ? run.policy : undefined
   const status = offline
     ? '同步中断'
-    : past
-      ? '历史回放'
-      : run
-        ? (states[run.status] ?? run.status)
-        : '配置中'
+    : loadingHistory
+      ? '读取历史 · ' + received.length + ' 条事件'
+      : past
+        ? '历史回放'
+        : run
+          ? (states[run.status] ?? run.status)
+          : '配置中'
   return (
     <main className="storm">
       <header className="st-bar">
@@ -443,7 +448,9 @@ export default function Storm() {
                   jump={trace}
                   recent={running && !offline ? events : []}
                   released={cleared}
-                  windowRows={track.slice(Math.max(0, position - 35), position + 1)}
+                  windowRows={
+                    running || replay ? track.slice(Math.max(0, position - 35), position + 1) : []
+                  }
                   sample={sample}
                   config={draft}
                   focus={target?.replica_id ?? ''}
@@ -503,7 +510,7 @@ export default function Storm() {
                     track={track}
                     events={events}
                     index={position}
-                    replay={replay}
+                    replay={replay && !busy}
                     seek={seek}
                   />
                 ) : (
