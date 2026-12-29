@@ -136,6 +136,10 @@ export const faultNames: Record<Fault, string> = {
   node: '节点失效',
   lease: '租约过期',
 }
+// Older archives used recovery for withdrawal before the health check.
+export const displayKind = (e: Entry) =>
+  e.kind === 'recovery' && e.detail.verified === false ? 'heal' : e.kind
+
 export const states: Record<string, string> = {
   starting: '启动中',
   running: '运行中',
@@ -154,6 +158,7 @@ export const states: Record<string, string> = {
   retry: '重选',
   request: '请求',
   recovery: '恢复',
+  heal: '待核验',
   placement: '放置',
   lease: '租约',
   scale: '扩缩容',

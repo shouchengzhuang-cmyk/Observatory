@@ -851,6 +851,9 @@
 .st-markers button[data-recovery='true'] {
   color: var(--green);
 }
+.st-markers button[data-pending='true'] {
+  color: #88b9ec;
+}
 .st-markers button:disabled {
   opacity: 0.85;
 }

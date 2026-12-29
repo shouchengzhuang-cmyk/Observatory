@@ -537,3 +537,34 @@ test('fixture · pre-forward retry stays discoverable as a routing decision', as
   await retry.click()
   await expect(page.locator('.st-evidence')).toContainText('排除该副本后重新选路一次')
 })
+
+test('fixture · fault baseline and unverified withdrawal are not recoveries', async ({ page }) => {
+  const { events } = await setup(page)
+  const kinds = ['baseline', 'heal', 'recovery', 'recovery']
+  kinds.forEach((kind, i) => {
+    const event = events[events.length - 1 - i * 2]
+    Object.assign(event, {
+      kind,
+      detail: {
+        fault_id: 'fault-' + i,
+        replica_id: i === 3 ? 'r6' : 'r1',
+        kind: 'latency',
+        verified: i === 3,
+      },
+    })
+  })
+  await button(page, '启动演练').click()
+  await button(page, '故障').click()
+  const records = page.locator('.st-list')
+  await records.locator('[data-kind=baseline]').click()
+  await expect(page.locator('.st-evidence')).toContainText('注入前基线')
+  const pending = records.locator('[data-kind=heal]')
+  await expect(pending).toHaveCount(2)
+  for (const index of [0, 1]) {
+    await pending.nth(index).click()
+    await expect(page.locator('.st-evidence')).toContainText('已撤销，待核验')
+  }
+  await expect(page.locator('.st-markers [data-pending=true]')).toHaveCount(2)
+  await expect(page.locator('.st-markers [data-recovery=true]')).toHaveCount(2)
+  await expect(page.locator('.st-pulse [data-flash=recovery]')).toHaveText('r6')
+})

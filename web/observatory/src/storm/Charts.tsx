@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import {
   fmt,
+  displayKind,
   seconds,
   states,
   faultNames,
@@ -45,7 +46,7 @@ export function Topology({
   const latest = (kind: string, rid?: string) =>
     recent.findLast(
       (e) =>
-        e.kind === kind &&
+        displayKind(e) === kind &&
         (!rid || e.detail.replica_id === rid) &&
         Math.abs((sample?.elapsed_ms ?? 0) - e.at_ms) <= 1400,
     )
@@ -352,7 +353,9 @@ function Graph({
         {events.map((e) => (
           <path
             key={e.seq}
-            stroke={e.kind === 'fault' ? '#f77b59' : '#55e5bd'}
+            stroke={
+              e.kind === 'fault' ? '#f77b59' : displayKind(e) === 'heal' ? '#88b9ec' : '#55e5bd'
+            }
             opacity=".6"
             d={'M' + x(e.at_ms) + ' 0V68'}
           />
@@ -412,7 +415,7 @@ export function Charts({
   const [playing, play] = useState(false),
     [speed, rate] = useState(1)
   const markers = useMemo(
-    () => events.filter((e) => e.kind === 'fault' || e.kind === 'recovery'),
+    () => events.filter((e) => e.kind === 'fault' || e.kind === 'heal' || e.kind === 'recovery'),
     [events],
   )
   const last = track.length - 1
@@ -490,7 +493,7 @@ export function Charts({
           />
           <div className="st-line st-axis">
             <small>0 s</small>
-            <small>橙线 注入　绿线 恢复　·　按采样时刻</small>
+            <small>橙 注入　蓝 待核验　绿 恢复</small>
             <small>{seconds(end)}</small>
           </div>
           {markers.length > 0 && (
@@ -505,10 +508,11 @@ export function Charts({
                     disabled={!replay || at < 0}
                     onClick={() => jump(at)}
                     title="定位事件后的第一条采样"
-                    data-recovery={e.kind === 'recovery'}
+                    data-recovery={displayKind(e) === 'recovery'}
+                    data-pending={displayKind(e) === 'heal'}
                   >
                     <b>{seconds(e.at_ms)}</b>
-                    {states[e.kind]}{' '}
+                    {displayKind(e) === 'heal' ? '已撤销，待核验' : states[e.kind]}{' '}
                     {e.detail.kind ? (faultNames[e.detail.kind as Fault] ?? '') : ''}{' '}
                     {String(e.detail.replica_id ?? e.detail.worker_id ?? '')}{' '}
                     {typeof value === 'number' ? fmt(value) + ' ms' : ''}

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ListFilter, Search, X } from 'lucide-react'
 import {
   active,
+  displayKind,
   api,
   fmt,
   label,
@@ -58,7 +59,7 @@ function Evidence({ entry }: { entry: Entry }) {
     tpot_ms: 'TPOT',
     e2e_ms: '端到端',
     duration_ms: '持续',
-    recovery_ms: '恢复',
+    recovery_ms: displayKind(entry) === 'heal' ? '撤销耗时' : '恢复',
   }
   return (
     <div className="st-evidence">
@@ -67,6 +68,9 @@ function Evidence({ entry }: { entry: Entry }) {
           .filter((v) => typeof v === 'string')
           .join(' · ')}
       </p>
+      {typeof d.fault_id === 'string' && <p>故障编号 · {d.fault_id}</p>}
+      {displayKind(entry) === 'heal' && <p>已撤销，待核验。尚未确认副本恢复。</p>}
+      {entry.kind === 'baseline' && <p>注入前基线，供核对受影响副本和资源状态。</p>}
       {typeof d.job_id === 'string' && <p>作业 · {d.job_id}</p>}
       {typeof d.trace_id === 'string' && <p>Trace · {d.trace_id}</p>}
       {entry.kind === 'retry' && d.reason === 'before_forward' ? (
@@ -111,7 +115,7 @@ function Evidence({ entry }: { entry: Entry }) {
 const groups: Record<string, string[]> = {
   全部: [],
   调度: ['placement', 'route', 'retry', 'arrival', 'scale'],
-  故障: ['fault', 'recovery', 'lease', 'consistency'],
+  故障: ['baseline', 'fault', 'heal', 'recovery', 'lease', 'consistency'],
   请求: ['request'],
 }
 export function Timeline({
@@ -237,7 +241,7 @@ export function Timeline({
           return (
             <button
               key={e.seq}
-              data-kind={e.kind}
+              data-kind={displayKind(e)}
               aria-pressed={e.seq === pin}
               onClick={() => {
                 setPin(e.seq === pin ? undefined : e.seq)
@@ -245,7 +249,7 @@ export function Timeline({
               }}
             >
               <small>{seconds(e.at_ms)}</small>
-              <b>{states[e.kind] ?? e.kind}</b>
+              <b>{states[displayKind(e)] ?? e.kind}</b>
               <span title={info}>{info || '#' + e.seq}</span>
             </button>
           )
