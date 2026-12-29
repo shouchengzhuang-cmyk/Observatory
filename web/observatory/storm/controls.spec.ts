@@ -499,7 +499,7 @@ test('fixture · zero duration and distinct heat states', async ({ page }) => {
 
 test('fixture · engine queue requires a measured value and two readings for a delta', async ({
   page,
-}) => {
+}, info) => {
   const { runs, events, state } = await setup(page)
   Object.assign(events.at(-1)!.detail, { queue_ms: 10, engine_queue_ms: 0 })
   Object.assign(events.at(-3)!.detail, { queue_ms: 5, engine_queue_ms: null })
@@ -522,6 +522,23 @@ test('fixture · engine queue requires a measured value and two readings for a d
   await expect(row).toContainText('引擎排队 P95 ms')
   await expect(row.locator('progress')).toHaveCount(1)
   await expect(row.locator('td').last()).toHaveText('—')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('.st-pair')).toBeVisible()
+  const rows = dialog.locator('tbody tr')
+  await expect(rows).toHaveCount(12)
+  await expect(rows.first()).toBeInViewport({ ratio: 1 })
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+  expect(
+    await rows.evaluateAll((items) =>
+      items.every((r) => parseFloat(getComputedStyle(r).fontSize) >= 12),
+    ),
+  ).toBeTruthy()
+  await page.screenshot({ path: info.outputPath('compare-1366.png') })
+  await page.setViewportSize({ width: 1093, height: 520 })
+  expect(await dialog.evaluate((d) => d.scrollHeight > d.clientHeight)).toBeTruthy()
+  await rows.last().scrollIntoViewIfNeeded()
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+  await expect(button(page, '关闭')).toBeInViewport({ ratio: 1 })
 })
 
 test('fixture · pre-forward retry stays discoverable as a routing decision', async ({ page }) => {
@@ -567,4 +584,37 @@ test('fixture · fault baseline and unverified withdrawal are not recoveries', a
   await expect(page.locator('.st-markers [data-pending=true]')).toHaveCount(2)
   await expect(page.locator('.st-markers [data-recovery=true]')).toHaveCount(2)
   await expect(page.locator('.st-pulse [data-flash=recovery]')).toHaveText('r6')
+})
+
+test('fixture · snapshot and sampled metrics keep their own clocks across polling and replay', async ({
+  page,
+}) => {
+  const { events, runs } = await setup(page)
+  const latest = events.at(-2)!.detail as Sample
+  latest.metrics.rps = 17
+  latest.observation_ms = 5100
+  await button(page, '启动演练').click()
+  await expect(button(page, '暂停')).toBeEnabled()
+  const run = runs[0]
+  run.watermark = events.length - 2
+  run.sample.elapsed_ms = 3580
+  run.sample.observation_ms = 5080
+  run.sample.metrics.rps = 23
+  const rate = page.locator('.st-metrics strong').first()
+  await expect(rate).toHaveText('17')
+  await expect(page.locator('.st-status')).toContainText('3.6 s')
+  await expect(page.locator('.st-clock')).toContainText('5.1 s')
+  run.watermark = events.length
+  run.sample.elapsed_ms = 3650
+  run.sample.observation_ms = 5150
+  await expect(rate).toHaveText('23')
+  await expect(page.locator('.st-status')).toContainText('3.65 s')
+  await expect(page.locator('.st-curves h2')).toContainText('记录采样 3.6 s')
+  await button(page, '停止').click()
+  await expect(button(page, '回放')).toBeEnabled()
+  await page.getByLabel('采样位置').press('Home')
+  await expect(page.locator('.st-clock')).toHaveCount(0)
+  await page.getByLabel('采样位置').press('End')
+  await expect(rate).toHaveText('17')
+  await expect(page.locator('.st-clock')).toContainText('5.1 s')
 })

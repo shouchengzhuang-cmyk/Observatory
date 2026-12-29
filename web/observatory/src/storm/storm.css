@@ -1140,6 +1140,30 @@
 .st-dialog:has(.st-pair) :is(th, td) {
   padding: 4px 7px;
 }
+@media (max-height: 850px) {
+  .st-dialog:has(.st-pair) {
+    max-height: 95dvh;
+    overflow-y: auto;
+    padding-block: 10px;
+  }
+  .st-dialog:has(.st-pair) > .st-line:first-child {
+    top: -10px;
+    padding-block: 4px;
+    margin-bottom: 8px;
+  }
+  .st-dialog:has(.st-pair) table {
+    margin-block: 8px;
+  }
+  .st-dialog:has(.st-pair) :is(th, td) {
+    padding-block: 2px;
+  }
+  .st-dialog:has(.st-pair) > p {
+    margin-block: 5px;
+  }
+  .st-pair {
+    padding-block: 4px;
+  }
+}
 .st-dialog:has(.st-pair) progress {
   display: inline-block;
   vertical-align: middle;

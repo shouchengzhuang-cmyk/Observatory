@@ -88,6 +88,7 @@ export type Sample = {
   metrics: Metrics
 }
 export type Snapshot = Summary & {
+  watermark?: number
   config: Config
   sample: Sample
   consistency: Record<string, unknown> | null

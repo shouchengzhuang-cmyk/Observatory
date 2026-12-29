@@ -78,12 +78,16 @@ export default function Storm() {
   )
   const position = replay && index >= 0 ? Math.min(index, track.length - 1) : track.length - 1
   const past = replay && index >= 0 && track.length > 0
-  const sample = past ? track[position]?.sample : run?.sample
+  // The events page can contain a sample taken after the preceding state request.
+  // Use that entire frame until the snapshot catches up, including during pauses.
+  const frame = track[position]
+  const useFrame = past || (running && run?.watermark != null && frame?.seq > run.watermark)
+  const sample = useFrame ? frame.sample : run?.sample
   const visible = useMemo(
     () => (past ? events.filter((e) => e.seq <= track[position].seq) : events),
     [past, position, track, events],
   )
-  const observed = sample?.observation_ms ?? (past ? undefined : run?.observation_ms)
+  const observed = sample?.observation_ms ?? (useFrame ? undefined : run?.observation_ms)
   const pausedWork = run?.status === 'paused' && sample && sample.inflight > 0
   const target = sample?.replicas.find((r) => r.replica_id === focus) ?? sample?.replicas[0]
 
@@ -409,7 +413,7 @@ export default function Storm() {
                 {past && <button onClick={() => seek(-1)}>返回结果</button>}
                 <span className="st-status" data-active={running && !offline}>
                   {status}
-                  {sample ? ' · ' + seconds(sample.elapsed_ms) : ''}
+                  {sample ? (running ? ' · 快照 ' : ' · ') + seconds(sample.elapsed_ms) : ''}
                 </span>
               </div>
             </div>

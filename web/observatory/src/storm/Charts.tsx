@@ -445,7 +445,7 @@ export function Charts({
           累计趋势{' '}
           {track[point] && (
             <small>
-              · {pointer != null ? '指向' : '采样'} {seconds(track[point].sample.elapsed_ms)}
+              · {pointer != null ? '指向' : '记录采样'} {seconds(track[point].sample.elapsed_ms)}
             </small>
           )}
         </h2>
