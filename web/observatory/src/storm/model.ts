@@ -151,6 +151,7 @@ export const states: Record<string, string> = {
   run: '运行',
   arrival: '到达',
   route: '调度',
+  retry: '重选',
   request: '请求',
   recovery: '恢复',
   placement: '放置',

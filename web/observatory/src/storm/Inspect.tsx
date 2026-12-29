@@ -69,7 +69,12 @@ function Evidence({ entry }: { entry: Entry }) {
       </p>
       {typeof d.job_id === 'string' && <p>作业 · {d.job_id}</p>}
       {typeof d.trace_id === 'string' && <p>Trace · {d.trace_id}</p>}
-      {typeof d.reason === 'string' && <p>{d.reason}</p>}
+      {entry.kind === 'retry' && d.reason === 'before_forward' ? (
+        <p>转发前副本失去准入资格，排除该副本后重新选路一次。</p>
+      ) : (
+        typeof d.reason === 'string' && <p>{d.reason}</p>
+      )}
+      {entry.kind === 'route' && d.attempt === 2 && <p>第 2 次选路</p>}
       {Object.entries(keys)
         .filter(([key]) =>
           key === 'engine_queue_ms' ? typeof d[key] === 'number' : Object.hasOwn(d, key),
@@ -105,7 +110,7 @@ function Evidence({ entry }: { entry: Entry }) {
 
 const groups: Record<string, string[]> = {
   全部: [],
-  调度: ['placement', 'route', 'arrival', 'scale'],
+  调度: ['placement', 'route', 'retry', 'arrival', 'scale'],
   故障: ['fault', 'recovery', 'lease', 'consistency'],
   请求: ['request'],
 }
@@ -222,7 +227,9 @@ export function Timeline({
           const info = [
             d.request_id ?? d.job_id,
             d.replica_id ?? d.worker_id,
-            d.kind ?? d.reason ?? d.status,
+            e.kind === 'retry' && d.reason === 'before_forward'
+              ? '转发前失去准入'
+              : (d.kind ?? d.reason ?? d.status),
             d.recovery_ms != null ? String(d.recovery_ms) + ' ms' : null,
           ]
             .filter((x) => x != null)
@@ -382,8 +389,8 @@ export function Compare({ runs, initial }: { runs: Summary[]; initial?: [string,
             </tbody>
           </table>
           <p>
-            入口排队包含失败请求，其他延迟分位数仅统计成功请求。端到端含入口排队，首 Token
-            从网关发起请求计至首个非空文本。
+            入口和引擎排队统计全部有效读数，含失败请求。其他延迟分位数仅统计成功请求。端到端含入口排队，首
+            Token 从网关发起请求计至首个非空文本。
           </p>
           <p>百分比差异以百分点表示。缺测保留为 —。</p>
         </>

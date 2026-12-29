@@ -523,3 +523,17 @@ test('fixture · engine queue requires a measured value and two readings for a d
   await expect(row.locator('progress')).toHaveCount(1)
   await expect(row.locator('td').last()).toHaveText('—')
 })
+
+test('fixture · pre-forward retry stays discoverable as a routing decision', async ({ page }) => {
+  const { events } = await setup(page)
+  Object.assign(events.at(-1)!, {
+    kind: 'retry',
+    detail: { request_id: 'req-18', replica_id: 'r2', reason: 'before_forward' },
+  })
+  await button(page, '启动演练').click()
+  await button(page, '调度').click()
+  const retry = page.locator('.st-list [data-kind=retry]')
+  await expect(retry).toContainText('重选')
+  await retry.click()
+  await expect(page.locator('.st-evidence')).toContainText('排除该副本后重新选路一次')
+})
