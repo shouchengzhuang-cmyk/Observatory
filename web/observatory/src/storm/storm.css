@@ -1406,7 +1406,7 @@
   .st-heat[data-few='true'] .st-probe {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 0;
+    gap: 5px;
     margin-top: 10px;
   }
   .st-heat[data-few='true'] .st-probe input {

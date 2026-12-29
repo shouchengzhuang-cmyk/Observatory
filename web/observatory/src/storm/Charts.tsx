@@ -429,8 +429,8 @@ function Graph({
       <small>
         {max > 0 ? (
           <>
-            {fmt(max, 3)}
-            <br />0
+            <span>{fmt(max, 3)}</span>
+            <span>0</span>
           </>
         ) : points.length ? (
           '全为 0'
