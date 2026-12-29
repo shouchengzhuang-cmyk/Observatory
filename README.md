@@ -1,5 +1,7 @@
 # Observatory · Convergence
 
+[0.3.0 联合版启动与回退](docs/release.md) · [系统架构](docs/architecture.md) · [性能数据](docs/benchmark.md) · [演示及答辩](docs/defense.md)
+
 Mini-AI-Cloud 的 GPU 调度观察与实验工具。在控制面追踪一次实际调度，在实验室对同一组任务比较 Binpack、Spread 和 Fit。
 
 [50 秒演示](docs/Convergence.mp4) · [联合启动](docs/launch.md) · [独立离线包](docs/observatory-offline.md) · [验收记录](docs/acceptance.md) · [演示与答辩](docs/observatory-demo.md)

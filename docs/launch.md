@@ -1,5 +1,7 @@
 # Convergence · Windows 联合启动
 
+多实例验收请按 [独立目录和端口](release.md) 设置 `CONVERGENCE_ISOLATED=1` 与专用 `CONVERGENCE_CPU_DIR`，使用 18891/18892。以下为普通模式。
+
 ## 本地 CPU 模式
 
 本机已有配套资源时直接运行 `Start-CPU.cmd`。该命令显式开启 --cpu 模式，保留 Fake 探测和任务演示。若原先启动了仅 Fake 的实例，先运行 `Stop-Convergence.cmd`。两个入口共享端口和实例记录，同一时间只支持一个联合演示。已启动 CPU 模式时重复执行常规启动命令会复用该实例。关闭服务会结束本次模型进程，保留模型目录中的 project-id 与 traces.db。CPU 模式请仅用于可信、单用户、回环环境。不要转发端口。
