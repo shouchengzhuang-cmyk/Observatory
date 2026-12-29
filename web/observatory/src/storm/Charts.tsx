@@ -1,3 +1,4 @@
+import type { Jump } from './AtlasChart'
 import { useEffect, useMemo, useState } from 'react'
 import {
   Activity,
@@ -21,6 +22,8 @@ import {
 } from './model'
 
 export function Topology({
+  recent,
+  jump,
   released,
   windowRows,
   sample,
@@ -28,6 +31,8 @@ export function Topology({
   focus,
   select,
 }: {
+  recent: Entry[]
+  jump: (link: Jump) => void
   released: boolean
   windowRows: Track[]
   sample?: Sample
@@ -35,6 +40,18 @@ export function Topology({
   focus: string
   select: (id: string) => void
 }) {
+  const [heat, toggleHeat] = useState(false)
+  const showHeat = heat && windowRows.length > 0
+  const latest = (kind: string, rid?: string) =>
+    recent.findLast(
+      (e) =>
+        e.kind === kind &&
+        (!rid || e.detail.replica_id === rid) &&
+        Math.abs((sample?.elapsed_ms ?? 0) - e.at_ms) <= 1400,
+    )
+  const arrival = latest('arrival'),
+    route = latest('route'),
+    recovery = latest('recovery')
   const rows = sample?.replicas ?? []
   const ids = sample
     ? [...new Set(rows.map((r) => r.worker_id))]
@@ -42,11 +59,16 @@ export function Topology({
   const busy = rows.reduce((n, r) => n + Math.min(r.busy, r.capacity), 0),
     cap = rows.reduce((n, r) => n + r.capacity, 0)
   return (
-    <section className="st-topology">
+    <section className="st-topology" data-heatmap={showHeat}>
       <div className="st-line">
         <h2>
           <Boxes />
-          资源拓扑
+          资源拓扑{' '}
+          {windowRows.length > 0 && (
+            <button aria-label="热力图" aria-pressed={showHeat} onClick={() => toggleHeat(!heat)}>
+              热力图
+            </button>
+          )}
         </h2>
         {sample ? (
           <span>
@@ -56,6 +78,31 @@ export function Topology({
           <span>配置预览 · 尚无运行读数</span>
         )}
       </div>
+      {recent.length > 0 && (
+        <div className="st-pulse" aria-label="最近事件">
+          {[arrival, route, recovery].map((e, i) => {
+            const id = e?.detail.request_id
+            const replica =
+              typeof e?.detail.replica_id === 'string' ? e.detail.replica_id : undefined
+            return (
+              <button
+                key={i}
+                disabled={!e}
+                title={e ? '事件 #' + e.seq + ' · ' + seconds(e.at_ms) : '暂无近期记录'}
+                onClick={() => {
+                  if (replica) select(replica)
+                  if (e && typeof id === 'string') jump({ request: id, seq: e.seq, replica })
+                }}
+              >
+                {['到达', '选址', '恢复'][i]}{' '}
+                <b key={e?.seq} data-flash={e?.kind}>
+                  {e ? [id, replica].filter(Boolean).join(' · ') || '#' + e.seq : '—'}
+                </b>
+              </button>
+            )
+          })}
+        </div>
+      )}
       <div className="st-map" data-many={ids.length > 3}>
         {sample && !ids.length && <p>{released ? '本轮资源已回收' : '未收到副本读数'}</p>}
         {ids.map((worker, i) => {
@@ -95,6 +142,12 @@ export function Topology({
                     r.faults.map((f) => faultNames[f as Fault] ?? f).join(' / ')
                   }
                 >
+                  {(['route', 'recovery'] as const).map((k) => {
+                    const e = latest(k, r.replica_id)
+                    return e ? (
+                      <i key={e.seq} aria-hidden="true" className="st-ping" data-flash={k} />
+                    ) : null
+                  })}
                   <span>
                     <b>{r.replica_id}</b>{' '}
                     {released && r.status === 'offline' ? '已回收' : (states[r.status] ?? r.status)}
@@ -120,7 +173,7 @@ export function Topology({
           )
         })}
       </div>
-      {windowRows.length > 1 && (
+      {windowRows.length > 0 && (
         <div className="st-heat">
           <div className="st-line">
             <small>槽位占用 · 最近 {windowRows.length} 条采样</small>
@@ -184,7 +237,7 @@ export function Topology({
   )
 }
 
-export function MetricsStrip({ sample }: { sample?: Sample }) {
+export function MetricsStrip({ sample, stream }: { sample?: Sample; stream: boolean }) {
   const m = sample?.metrics
   return (
     <div className="st-metrics">
@@ -192,7 +245,7 @@ export function MetricsStrip({ sample }: { sample?: Sample }) {
         ['吞吐 · req/s', fmt(m?.rps, 2)],
         ['达标 · req/s', fmt(m?.goodput, 2)],
         ['P95 端到端 · ms', fmt(m?.e2e_ms.p95)],
-        ['P95 首 Token · ms', fmt(m?.ttft_ms.p95)],
+        [stream ? 'P95 首 Token · ms' : '首 Token · 非流式', stream ? fmt(m?.ttft_ms.p95) : '—'],
         ['SLA 达标率', m?.sla_rate == null ? '—' : fmt(m.sla_rate * 100) + '%'],
         ['成功 / 错误', m ? m.ok + ' / ' + m.errors : '—'],
       ].map(([key, value]) => (

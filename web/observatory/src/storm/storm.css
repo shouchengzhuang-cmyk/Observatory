@@ -812,17 +812,20 @@
   overflow: auto;
   padding: 10px 0;
 }
-.st-jobs > div {
+.st-jobs > button {
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 5px;
   display: grid;
   align-items: center;
   gap: 8px;
-  grid-template-columns: 104px 1fr 48px;
+  grid-template-columns: 80px 1fr 54px;
 }
 .st-jobs small {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.st-jobs svg {
+.storm .st-jobs button svg {
   width: 100%;
   height: 12px;
   background: #1c2b3c;
@@ -1018,39 +1021,41 @@
     display: block;
     margin-bottom: 9px;
   }
-  .st-band {
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    margin-top: 4px;
-  }
-  .st-band b {
-    width: 24px;
-    font:
-      11px Consolas,
-      monospace;
-    color: #aabed4;
-  }
-  .st-band i {
-    height: 10px;
-    flex: 1;
-    background: #0a111b;
-  }
-  .st-band [data-heat='free'] {
-    background: #334559;
-  }
-  .st-band [data-heat='low'] {
-    background: #286959;
-  }
-  .st-band [data-heat='high'] {
-    background: #5bdfbc;
-  }
-  .st-band [data-heat='full'] {
-    background: #ebc26f;
-  }
-  .st-band [data-heat='fault'] {
-    background: #c46240;
-  }
+}
+.st-band {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 4px;
+}
+.st-band b {
+  width: 24px;
+  font:
+    11px Consolas,
+    monospace;
+  color: #aabed4;
+}
+.st-band i {
+  height: 10px;
+  flex: 1;
+  background: #0a111b;
+}
+.st-band [data-heat='free'] {
+  background: #334559;
+}
+.st-band [data-heat='low'] {
+  background: #286959;
+}
+.st-band [data-heat='high'] {
+  background: #5bdfbc;
+}
+.st-band [data-heat='full'] {
+  background: #ebc26f;
+}
+.st-band [data-heat='fault'] {
+  background: #c46240;
+}
+@media (min-height: 900px) and (min-width: 991px) {
   .st-map .st-replica {
     padding: 11px 9px;
   }
@@ -1138,4 +1143,160 @@
   vertical-align: middle;
   width: 45%;
   margin-right: 12px;
+}
+.st-atlas {
+  margin-top: 6px;
+}
+.st-atlas .st-line {
+  flex-wrap: wrap;
+}
+.st-atlas .st-line button,
+.st-topology h2 button {
+  font-weight: 400;
+  border-color: var(--edge);
+  padding: 2px 9px;
+  min-height: 26px;
+  font-size: 12px;
+}
+.st-jobs button[aria-pressed='true'],
+.st-atlas .st-line button[aria-pressed='true'],
+.st-topology h2 button[aria-pressed='true'] {
+  background: #18403e;
+  color: var(--green);
+  border-color: #37655d;
+}
+.st-jobs button:focus-visible {
+  outline-offset: -2px;
+}
+.st-inspector {
+  margin: 7px 0;
+  padding: 9px 12px;
+  background: #0a121c;
+  border: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+}
+.st-inspector > .st-line {
+  color: var(--green);
+}
+.st-jobstats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 5px 0;
+  gap: 5px;
+}
+.st-jobstats span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.st-jobstats b {
+  color: var(--ink);
+  display: block;
+  font-weight: 500;
+}
+.st-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.st-link button {
+  padding: 2px 7px;
+  min-height: 25px;
+  color: #92c6ff;
+  background: #122438;
+}
+.storm .st-jobs {
+  padding: 2px 0;
+  max-height: 185px;
+  scrollbar-width: thin;
+}
+.st-topology[data-heatmap='true'] .st-heat {
+  display: block;
+  flex: 1;
+  margin: 14px 0;
+}
+.st-topology[data-heatmap='true'] .st-map {
+  display: none;
+}
+.st-topology[data-heatmap='true'] .st-band i {
+  height: clamp(12px, 2.2vh, 26px);
+}
+.st-topology[data-heatmap='true'] .st-band {
+  margin-top: 9px;
+}
+.st-pulse {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1fr;
+  margin: 6px 0 0;
+  gap: 4px;
+}
+.st-pulse button {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 0;
+  min-height: 21px;
+  justify-content: flex-start;
+}
+.st-pulse b {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #b5d7ff;
+}
+.st-pulse b[data-flash='recovery'] {
+  color: var(--green);
+}
+.st-map .st-replica {
+  position: relative;
+}
+.st-ping {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  pointer-events: none;
+  border: 1px solid #86bdfa;
+  opacity: 0;
+}
+.st-ping[data-flash='recovery'] {
+  border-color: var(--green);
+}
+.st-pulse + .st-map {
+  margin: 6px 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .st-ping {
+    animation: st-routed 1.05s ease-out;
+  }
+  .st-pulse b[data-flash] {
+    animation: st-arrival 0.8s ease-out;
+  }
+}
+@keyframes st-routed {
+  0%,
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes st-arrival {
+  0% {
+    background: #24598b;
+  }
+  100% {
+    background: transparent;
+  }
+}
+@media (max-width: 600px) {
+  .st-jobstats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .st-pulse {
+    grid-template-columns: 1fr;
+  }
+  .st-topology > .st-line {
+    flex-wrap: wrap;
+  }
 }

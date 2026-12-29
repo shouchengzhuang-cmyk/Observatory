@@ -99,6 +99,8 @@ async function setup(page: Page) {
       at_ms: i * 100,
       detail: {
         request_id: 'req-' + Math.floor(i / 2),
+        job_id: i === 36 ? 'example-job' : null,
+        trace_id: i === 36 ? 'fixture-trace-18' : null,
         replica_id: 'r2',
         tenant: 't1',
         reason: 'pack',
@@ -183,6 +185,15 @@ async function setup(page: Page) {
                     worker_id: 'w2',
                     gpus: 1,
                     reason: null,
+                  },
+                  {
+                    job_id: 'refused',
+                    arrival_ms: 5,
+                    start_ms: null,
+                    end_ms: null,
+                    gpus: 8,
+                    worker_id: null,
+                    reason: 'exceeds_node_slots',
                   },
                 ],
               }
@@ -316,7 +327,8 @@ test('fixture · reject oversized PAI, preserve valid UTF-8 CSV', async ({ page 
     buffer: Buffer.alloc(131073),
   })
   await expect(page.getByRole('alert')).toContainText('128 KiB')
-  const csv = 'job_id,arrival_ms\na,1'
+  const csv =
+    'job_id,num_inst,submit_time,num_gpu,gpu_type,duration\nexample-job,1,0,1,T4,1\nrefused,1,1,8,T4,3'
   await file.setInputFiles({ name: 'input.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
   await expect(button(page, '恢复内置')).toBeVisible()
   await button(page, '启动演练').click()
@@ -324,6 +336,23 @@ test('fixture · reject oversized PAI, preserve valid UTF-8 CSV', async ({ page 
   expect(inputs[0].atlas_csv).toBe(csv)
   await button(page, '报告与导出').click()
   await expect(page.locator('.st-jobs')).toContainText('example-job')
+  await expect(page.locator('.st-inspector')).toContainText('fixture-trace-18')
+  await expect(page.locator('.st-jobstats')).toContainText('等待 1 ms')
+  await button(page, '作业 example-job').press('End')
+  await expect(page.locator('.st-inspector')).toContainText('超过单节点槽位容量')
+  await expect(page.locator('.st-inspector')).toContainText('当前无该作业')
+  await button(page, '作业 refused').press('Home')
+  await button(page, '追踪合成请求 req-18 ↗').click()
+  await expect(page.getByLabel('筛选事件')).toHaveValue('req-18')
+  await expect(page.locator('.st-detail')).toContainText('fixture-trace-18')
+  await button(page, '停止').click()
+  await expect(button(page, '回放')).toBeEnabled()
+  await button(page, '历史').click()
+  await page.locator('.st-history button').first().click()
+  await expect(page.locator('.st-run')).toContainText('自定义 PAI 转换')
+  await button(page, '重新运行').click()
+  await expect.poll(() => inputs.length).toBe(2)
+  expect(inputs[1].atlas_csv).toBe(csv)
 })
 test('fixture · reload attaches to ongoing A without resuming the browser-only B intent', async ({
   page,
@@ -356,4 +385,20 @@ test('fixture · disappearing target cancels confirmation instead of redirecting
   await button(page, '停止').click()
   await expect(button(page, '回放')).toBeEnabled()
   expect(actions.map((a) => a.action)).toEqual(['stop'])
+})
+test('fixture · reduced-motion event focus and compact heatmap', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1093, height: 614 })
+  await setup(page)
+  await button(page, '启动演练').click()
+  const edge = page.locator('.st-pulse [data-flash=route]')
+  await expect(edge).toBeVisible()
+  await expect(edge).toHaveCSS('animation-name', 'none')
+  await edge.click()
+  await expect(page.getByLabel('筛选事件')).toHaveValue('req-17')
+  await button(page, '热力图').click()
+  await expect(page.locator('.st-heat')).toBeInViewport()
+  await expect(page.locator('.st-map')).toBeHidden()
+  await button(page, '热力图').click()
+  await expect(page.locator('.st-map')).toBeVisible()
 })

@@ -1,3 +1,4 @@
+import type { Jump } from './AtlasChart'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
@@ -62,6 +63,8 @@ export default function Storm() {
     generation = useRef(0),
     cursor = useRef(0),
     form = useRef<HTMLFormElement>(null)
+  const [link, trace] = useState<Jump>()
+  const [historic, historyMode] = useState(false)
   const runId = run?.run_id
   const running = active(run)
   const replay = !!run && !running && loaded
@@ -96,7 +99,9 @@ export default function Storm() {
     injection.worker === target?.worker_id &&
     injection.replica === target?.replica_id &&
     commandable
-  function switchTo(s?: Snapshot) {
+  function switchTo(s?: Snapshot, archived = false) {
+    trace(undefined)
+    historyMode(archived)
     open(undefined)
     generation.current++
     cursor.current = 0
@@ -380,9 +385,15 @@ export default function Storm() {
               <div>
                 <h1>{preset?.name ?? draft.preset}</h1>
                 <span>
+                  {historic && '历史记录 · '}
                   {title} {run ? '· ' + run.run_id.slice(-8) : ''}
                   {'　'}
-                  {draft.pattern === 'atlas' ? 'PAI 衍生' : '合成负载'} · 仿真
+                  {draft.pattern === 'atlas'
+                    ? draft.atlas_csv
+                      ? '自定义 PAI 转换'
+                      : '内置 PAI 转换'
+                    : '合成负载'}{' '}
+                  · 仿真
                 </span>
               </div>
               <div>
@@ -393,10 +404,17 @@ export default function Storm() {
                 </span>
               </div>
             </div>
-            {run ? <MetricsStrip sample={sample} /> : <PlanStats config={draft} />}
+            {run ? (
+              <MetricsStrip sample={sample} stream={draft.stream} />
+            ) : (
+              <PlanStats config={draft} />
+            )}
             <div className="st-grid">
               <div className="st-visuals">
                 <Topology
+                  key={runId}
+                  jump={trace}
+                  recent={running && !offline ? events : []}
                   released={cleared}
                   windowRows={track.slice(Math.max(0, position - 35), position + 1)}
                   sample={sample}
@@ -466,7 +484,7 @@ export default function Storm() {
                 )}
               </div>
               {run ? (
-                <Timeline key={runId} run={run} events={visible} onFocus={select} />
+                <Timeline link={link} key={runId} run={run} events={visible} onFocus={select} />
               ) : (
                 <Library
                   catalog={catalog}
@@ -499,7 +517,7 @@ export default function Storm() {
                   void guard(async () => {
                     const s = await api<Snapshot>(url(id))
                     if (id !== s.run_id) throw Error('实验身份错误')
-                    switchTo(s)
+                    switchTo(s, true)
                     open(undefined)
                   })
                 }
@@ -507,7 +525,18 @@ export default function Storm() {
             </>
           )}
           {modal === '实验对照' && <Compare runs={runs.filter(finished)} initial={compare} />}
-          {modal === '报告与导出' && run && <Report run={run} />}
+          {modal === '报告与导出' && run && (
+            <Report
+              run={run}
+              events={events}
+              jump={(l) => {
+                open(undefined)
+                seek(-1)
+                trace(l)
+                select(l.replica ?? '')
+              }}
+            />
+          )}
           {modal === '注入故障' && catalog && (
             <form
               onSubmit={(e) => {

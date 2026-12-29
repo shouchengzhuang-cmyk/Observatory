@@ -1,3 +1,4 @@
+import AtlasChart, { type Jump } from './AtlasChart'
 import { PairTrend } from './PairTrend'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ListFilter, Search, X } from 'lucide-react'
@@ -65,6 +66,8 @@ function Evidence({ entry }: { entry: Entry }) {
           .filter((v) => typeof v === 'string')
           .join(' · ')}
       </p>
+      {typeof d.job_id === 'string' && <p>作业 · {d.job_id}</p>}
+      {typeof d.trace_id === 'string' && <p>Trace · {d.trace_id}</p>}
       {typeof d.reason === 'string' && <p>{d.reason}</p>}
       {Object.entries(keys)
         .filter(([key]) => Object.hasOwn(d, key))
@@ -97,56 +100,6 @@ function Evidence({ entry }: { entry: Entry }) {
   )
 }
 
-function AtlasChart({ atlas }: { atlas: NonNullable<Snapshot['atlas']> }) {
-  const end = atlas.jobs.reduce((t, j) => Math.max(t, j.end_ms ?? j.arrival_ms), 1)
-  return (
-    <>
-      <p>
-        推理 Token 为合成参数。竖线为到达，黄色为等待，绿色为执行。时间范围 0 至 {seconds(end)}。
-      </p>
-      <div className="st-jobs">
-        {atlas.jobs.map((j, i) => (
-          <div key={i}>
-            <small title={j.job_id}>{j.job_id}</small>
-            <svg
-              viewBox="0 0 500 12"
-              preserveAspectRatio="none"
-              role="img"
-              aria-label={j.job_id + ' 到达 ' + j.arrival_ms + ' ms'}
-            >
-              <title>
-                {j.job_id + ' · ' + j.gpus + ' GPU · ' + (j.reason ?? j.worker_id ?? '—')}
-              </title>
-              {j.start_ms != null && j.end_ms != null && (
-                <>
-                  <rect
-                    x={(j.arrival_ms / end) * 500}
-                    y="5"
-                    width={(Math.max(0, j.start_ms - j.arrival_ms) / end) * 500}
-                    height="2"
-                    fill="#f8c46d"
-                  />
-                  <rect
-                    x={(j.start_ms / end) * 500}
-                    y="1"
-                    width={(Math.max(0, j.end_ms - j.start_ms) / end) * 500}
-                    height="10"
-                    fill="#61e2bf"
-                  />
-                </>
-              )}
-              <path
-                d={'M' + (j.arrival_ms / end) * 500 + ' 0v12'}
-                stroke={j.worker_id ? '#aad6ff' : '#ff8358'}
-              />
-            </svg>
-            <small>{j.worker_id ?? '未放置'}</small>
-          </div>
-        ))}
-      </div>
-    </>
-  )
-}
 const groups: Record<string, string[]> = {
   全部: [],
   调度: ['placement', 'route', 'arrival', 'scale'],
@@ -154,12 +107,14 @@ const groups: Record<string, string[]> = {
   请求: ['request'],
 }
 export function Timeline({
+  link,
   events,
   run,
   onFocus,
 }: {
   events: Entry[]
   run?: Snapshot
+  link?: Jump
   onFocus: (id: string) => void
 }) {
   const [exact, match] = useState(false)
@@ -167,6 +122,15 @@ export function Timeline({
     [search, filter] = useState(''),
     [pin, setPin] = useState<number>(),
     [limit, show] = useState(60)
+  useEffect(() => {
+    if (link) {
+      match(true)
+      filter(link.request)
+      choose('全部')
+      setPin(link.seq)
+      show(60)
+    }
+  }, [link])
   const rows = useMemo(
     () =>
       events
@@ -470,7 +434,15 @@ function Consistency({ data }: { data: Snapshot['consistency'] }) {
   )
 }
 
-export function Report({ run }: { run: Snapshot }) {
+export function Report({
+  run,
+  events,
+  jump,
+}: {
+  run: Snapshot
+  events: Entry[]
+  jump: (link: Jump) => void
+}) {
   const origin = run.atlas?.provenance as Record<string, unknown> | undefined
   return (
     <>
@@ -507,7 +479,7 @@ export function Report({ run }: { run: Snapshot }) {
               {origin.attribution} · {String(origin.license ?? '')} · 经筛选与时间转换
             </p>
           )}
-          <AtlasChart atlas={run.atlas} />
+          <AtlasChart atlas={run.atlas} events={events} jump={jump} />
           <details>
             <summary>转换、排除与数据来源</summary>
             <pre>
