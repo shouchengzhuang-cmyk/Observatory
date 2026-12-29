@@ -1364,3 +1364,76 @@
     margin-left: 1px;
   }
 }
+.st-probe {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.st-probe strong {
+  color: var(--ink);
+  min-width: 100px;
+}
+.st-probe input {
+  flex: 1;
+  accent-color: var(--green);
+}
+.st-band i[data-point='true'] {
+  outline: 1px solid white;
+  outline-offset: 1px;
+}
+.st-reading {
+  display: none;
+}
+@media (min-height: 900px) and (min-width: 1200px) {
+  .st-topology[data-heatmap='true'] {
+    flex: none;
+  }
+  .st-topology[data-heatmap='true'] ~ .st-curves {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .st-topology[data-heatmap='true'] ~ .st-curves .st-graph {
+    flex: 1;
+  }
+  .st-topology[data-heatmap='true'] ~ .st-curves .st-graph > small {
+    align-self: stretch;
+    line-height: 1.6;
+    padding-block: 5px;
+  }
+  .st-heat[data-few='true'] .st-probe {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0;
+    margin-top: 10px;
+  }
+  .st-heat[data-few='true'] .st-probe input {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    padding: 0;
+    margin: 0;
+    width: 100%;
+  }
+  .st-topology[data-heatmap='true'] ~ .st-curves .st-graph svg {
+    height: 100%;
+    min-height: 74px;
+  }
+  .st-heat[data-few='true'] .st-reading {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr) 1.5fr;
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 15px;
+  }
+  .st-reading b {
+    color: var(--ink);
+  }
+  .st-topology[data-heatmap='true'] .st-heat[data-few='true'] .st-band b {
+    display: none;
+  }
+  .st-topology[data-heatmap='true'] .st-heat[data-few='true'] .st-band i {
+    height: 34px;
+  }
+}

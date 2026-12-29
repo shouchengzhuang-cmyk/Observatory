@@ -43,6 +43,8 @@ export function Topology({
 }) {
   const [heat, toggleHeat] = useState(false)
   const showHeat = heat && windowRows.length > 0
+  const [probe, inspect] = useState<number>()
+  const reading = windowRows.find((item) => item.seq === probe) ?? windowRows.at(-1)
   const latest = (kind: string, rid?: string) =>
     recent.findLast(
       (e) =>
@@ -120,7 +122,7 @@ export function Topology({
               {!sample &&
                 Array.from({ length: Math.min(3, config.replicas) }, (_, j) => (
                   <div key={j} className="st-ghost">
-                    r{i * config.replicas + j + 1}
+                    r{j * config.nodes + i + 1}
                     <span>{Number.isFinite(config.slots) ? config.slots : '—'} 槽</span>
                   </div>
                 ))}
@@ -175,7 +177,7 @@ export function Topology({
         })}
       </div>
       {windowRows.length > 0 && (
-        <div className="st-heat">
+        <div className="st-heat" data-few={rows.length <= 4}>
           <div className="st-line">
             <small>槽位占用 · 最近 {windowRows.length} 条采样</small>
             <small>
@@ -184,50 +186,97 @@ export function Topology({
               {seconds(windowRows.at(-1)!.sample.elapsed_ms)}
             </small>
           </div>
-          {rows.map((r) => (
-            <div key={r.replica_id} className="st-band">
-              <b>{r.replica_id}</b>
-              {windowRows.map(({ sample, seq }) => {
-                const at = sample.replicas.find(
-                  (item) => item.replica_id === r.replica_id && item.worker_id === r.worker_id,
-                )
-                if (!at || !at.capacity) return <i key={seq} title="无采样" />
-                const percent = Math.min(100, Math.round((100 * at.busy) / at.capacity))
-                return (
-                  <i
-                    key={seq}
-                    data-heat={
-                      at.status !== 'ready'
-                        ? at.status
-                        : at.faults.length
-                          ? 'fault'
-                          : percent >= 100
-                            ? 'full'
-                            : percent > 50
-                              ? 'high'
-                              : percent
-                                ? 'low'
-                                : 'free'
-                    }
-                    title={
-                      r.replica_id +
-                      ' · ' +
-                      seconds(sample.elapsed_ms) +
-                      ' · 占用 ' +
-                      percent +
-                      '% · 排队 ' +
-                      at.queued +
-                      ' · ' +
-                      (states[at.status] ?? at.status) +
-                      (at.faults.length
-                        ? ' · ' + at.faults.map((f) => faultNames[f as Fault] ?? f).join(' / ')
-                        : '')
-                    }
-                  />
-                )
-              })}
+          {showHeat && reading && (
+            <div className="st-probe">
+              <strong>采样 {seconds(reading.sample.elapsed_ms)}</strong>
+              <input
+                type="range"
+                aria-label="查看热图采样"
+                min={0}
+                max={windowRows.length - 1}
+                value={windowRows.indexOf(reading)}
+                onChange={(event) => inspect(windowRows[event.target.valueAsNumber].seq)}
+              />
+              <span>
+                排队 {reading.sample.waiting} · 在途 {reading.sample.inflight}
+              </span>
             </div>
-          ))}
+          )}
+          {rows.map((r) => {
+            const point = reading?.sample.replicas.find(
+              (item) => item.replica_id === r.replica_id && item.worker_id === r.worker_id,
+            )
+            return (
+              <div key={r.replica_id} className="st-heat-row">
+                {showHeat && (
+                  <div className="st-reading">
+                    <b>
+                      {r.worker_id} / {r.replica_id}
+                    </b>
+                    {point ? (
+                      <>
+                        <span>
+                          占用 {Math.min(point.busy, point.capacity)} / {point.capacity}
+                        </span>
+                        <span>排队 {point.queued}</span>
+                        <span>完成 {point.completed}</span>
+                        <span>
+                          {states[point.status] ?? point.status}{' '}
+                          {point.faults.map((f) => faultNames[f as Fault] ?? f).join(' / ')}
+                        </span>
+                      </>
+                    ) : (
+                      <span>无采样</span>
+                    )}
+                  </div>
+                )}
+                <div className="st-band">
+                  <b>{r.replica_id}</b>
+                  {windowRows.map(({ sample, seq }) => {
+                    const at = sample.replicas.find(
+                      (item) => item.replica_id === r.replica_id && item.worker_id === r.worker_id,
+                    )
+                    if (!at || !at.capacity) return <i key={seq} title="无采样" />
+                    const percent = Math.min(100, Math.round((100 * at.busy) / at.capacity))
+                    return (
+                      <i
+                        key={seq}
+                        data-point={showHeat && reading?.seq === seq}
+                        onPointerEnter={() => showHeat && inspect(seq)}
+                        data-heat={
+                          at.status !== 'ready'
+                            ? at.status
+                            : at.faults.length
+                              ? 'fault'
+                              : percent >= 100
+                                ? 'full'
+                                : percent > 50
+                                  ? 'high'
+                                  : percent
+                                    ? 'low'
+                                    : 'free'
+                        }
+                        title={
+                          r.replica_id +
+                          ' · ' +
+                          seconds(sample.elapsed_ms) +
+                          ' · 占用 ' +
+                          percent +
+                          '% · 排队 ' +
+                          at.queued +
+                          ' · ' +
+                          (states[at.status] ?? at.status) +
+                          (at.faults.length
+                            ? ' · ' + at.faults.map((f) => faultNames[f as Fault] ?? f).join(' / ')
+                            : '')
+                        }
+                      />
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
         </div>
       )}
       <div className="st-legend">

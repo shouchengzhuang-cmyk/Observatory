@@ -403,16 +403,27 @@ export function Compare({ runs, initial }: { runs: Summary[]; initial?: [string,
   )
 }
 
-function Consistency({ data }: { data: Snapshot['consistency'] }) {
+function Consistency({ run }: { run: Snapshot }) {
+  const data = run.consistency
   if (!data) return <p>当前无一致性结论</p>
   const final = data.final as Record<string, unknown> | undefined
   const released = data.released as Record<string, unknown> | undefined
+  const early =
+    run.status === 'stopped' &&
+    data.cleared === true &&
+    data.ok === false &&
+    typeof data.unique_requests === 'number' &&
+    typeof data.planned === 'number' &&
+    data.unique_requests < data.planned
   const n = (x: unknown) => (typeof x === 'number' ? fmt(x, 0) : '—')
   return (
     <>
       <div className="st-audit">
         <span>
-          一致性<b>{data.ok === true ? '通过' : data.ok === false ? '未通过' : '—'}</b>
+          一致性
+          <b>
+            {early ? '计划未完成' : data.ok === true ? '通过' : data.ok === false ? '未通过' : '—'}
+          </b>
         </span>
         <span>
           唯一请求 / 计划
@@ -445,8 +456,12 @@ function Consistency({ data }: { data: Snapshot['consistency'] }) {
       {Array.isArray(data.cleanup_errors) && data.cleanup_errors.length > 0 && (
         <p role="alert">清理失败 · {data.cleanup_errors.map(String).join(' / ')}</p>
       )}
-      {data.ok === false && (
-        <p role="alert">核验未通过，请检查完成数量、活跃租约、请求与清理记录。</p>
+      {early ? (
+        <p>本轮提前停止，未执行完整请求计划，整轮一致性未通过。资源回收已核验。</p>
+      ) : (
+        data.ok === false && (
+          <p role="alert">核验未通过，请检查完成数量、活跃租约、请求与清理记录。</p>
+        )
       )}
       <details>
         <summary>清理前后核对记录</summary>
@@ -492,7 +507,7 @@ export function Report({
       </div>
       <h3>执行一致性</h3>
       {run.error && <p role="alert">{run.error}</p>}
-      <Consistency data={run.consistency} />
+      <Consistency run={run} />
       {run.atlas && (
         <>
           <h3>PAI · {run.atlas.source}</h3>

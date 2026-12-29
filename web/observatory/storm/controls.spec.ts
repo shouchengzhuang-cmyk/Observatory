@@ -79,7 +79,7 @@ async function setup(page: Page) {
       },
       replicas: Array.from({ length: 6 }, (_, j) => ({
         replica_id: 'r' + (j + 1),
-        worker_id: 'w' + (1 + Math.floor(j / 2)),
+        worker_id: 'w' + (1 + (j % 3)),
         profile: 'balanced',
         status: j === 4 ? 'fault' : 'ready',
         busy: j === 5 ? 8 : j === 4 ? 0 : (j + i) % 6,
@@ -107,7 +107,7 @@ async function setup(page: Page) {
         candidates: [
           {
             replica_id: 'r2',
-            worker_id: 'w1',
+            worker_id: 'w2',
             eligible: true,
             score: 1.52,
             reason: '测试候选得分',
@@ -274,7 +274,7 @@ test('fixture · controls, trace, recovery, exact replay, export and viewport ch
   }
   await button(page, '暂停').click()
   await button(page, '继续').click()
-  await page.locator('.st-replica').nth(2).click()
+  await page.locator('.st-replica').filter({ hasText: 'r3' }).click()
   await button(page, '注入故障').click()
   await button(page, '确认注入').click()
   await page.getByLabel('调整每节点副本').selectOption('1')
@@ -378,7 +378,7 @@ test('fixture · disappearing target cancels confirmation instead of redirecting
 }) => {
   const { runs, actions } = await setup(page)
   await button(page, '启动演练').click()
-  await page.locator('.st-replica').nth(1).click()
+  await page.locator('.st-replica').filter({ hasText: 'r2' }).click()
   await button(page, '注入故障').click()
   expect(runs[0].sample.replicas.splice(1, 1)[0].replica_id).toBe('r2')
   await expect(button(page, '确认注入')).toBeDisabled()
@@ -617,4 +617,69 @@ test('fixture · snapshot and sampled metrics keep their own clocks across polli
   await page.getByLabel('采样位置').press('End')
   await expect(rate).toHaveText('17')
   await expect(page.locator('.st-clock')).toContainText('5.1 s')
+})
+
+test('fixture · round-robin preview and verified early stop', async ({ page }, info) => {
+  const { runs } = await setup(page)
+  await page.getByLabel('节点', { exact: true }).fill('2')
+  const workers = page.locator('.st-map article')
+  await expect(workers).toHaveCount(2)
+  await expect(workers.first().locator('.st-ghost')).toHaveText([/^r1/, /^r3/])
+  await expect(workers.last().locator('.st-ghost')).toHaveText([/^r2/, /^r4/])
+  await page.getByLabel('节点', { exact: true }).fill('3')
+  await button(page, '启动演练').click()
+  await expect(button(page, '暂停')).toBeEnabled()
+  runs[0].consistency = {
+    ok: false,
+    cleared: true,
+    planned: 40,
+    unique_requests: 8,
+    cleanup_errors: [],
+    live_processes: 0,
+    telemetry_errors: 1,
+    released: { active_requests: 0, active_leases: 0 },
+  }
+  await button(page, '停止').click()
+  await expect(button(page, '回放')).toBeEnabled()
+  await button(page, '报告与导出').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('提前停止')
+  await expect(dialog).toContainText('资源回收已核验')
+  await expect(dialog).toContainText('遥测异常 1')
+  await expect(dialog).not.toContainText('请检查完成数量')
+  await page.screenshot({ path: info.outputPath('stop-report.png') })
+})
+
+test('fixture · history heat probe reads actual samples without moving replay', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  const { events, runs } = await setup(page)
+  for (const e of events) if (e.kind === 'sample') (e.detail as Sample).replicas.splice(2)
+  await page.getByLabel('节点', { exact: true }).fill('2')
+  await page.getByLabel('每节点副本', { exact: true }).fill('1')
+  await button(page, '启动演练').click()
+  await expect(button(page, '暂停')).toBeEnabled()
+  runs[0].sample.replicas.splice(2)
+  runs[0].status = 'completed'
+  await expect(button(page, '回放')).toBeEnabled()
+  await button(page, '历史').click()
+  await page.locator('.st-history button').click()
+  await expect(button(page, '回放')).toBeEnabled()
+  await button(page, '热力图').click()
+  const probe = page.getByLabel('查看热图采样')
+  await probe.press('Home')
+  await expect(page.locator('.st-probe')).toContainText('0.1 s')
+  await expect(page.locator('.st-reading').first()).toContainText('完成 1')
+  await page.locator('.st-band').first().locator('i').nth(12).hover()
+  await expect(page.locator('.st-probe')).toContainText('1.3 s')
+  await expect(page.locator('.st-reading').first()).toContainText('完成 13')
+  await expect(page.locator('.st-band [data-point=true]')).toHaveCount(2)
+  await expect(page.getByLabel('采样位置')).toHaveValue('36')
+  await expect(page.locator('.st-rps svg')).toBeInViewport()
+  await page.screenshot({ path: info.outputPath('history-1920.png') })
+  await page.setViewportSize({ width: 1093, height: 614 })
+  await expect(probe).toBeInViewport()
+  await expect(page.locator('.st-band').last()).toBeInViewport()
+  await page.screenshot({ path: info.outputPath('history-1093.png') })
 })
