@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           repository: shouchengzhuang-cmyk/Mini-AI-Cloud
-          ref: a03eec47d43cf66b077705fa6e460ac25dd05ac6
+          ref: a6cf59b79df453b30fd768d8f7d6f65916d2ade1
           path: Convergence-Mini
           persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
