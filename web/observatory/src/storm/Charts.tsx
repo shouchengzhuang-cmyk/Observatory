@@ -1,0 +1,443 @@
+import { useEffect, useMemo, useState } from 'react'
+import {
+  Activity,
+  Boxes,
+  ChevronLeft,
+  ChevronRight,
+  Pause,
+  Play,
+  Radio,
+  Server,
+} from 'lucide-react'
+import {
+  fmt,
+  seconds,
+  states,
+  faultNames,
+  type Config,
+  type Entry,
+  type Sample,
+  type Fault,
+} from './model'
+
+export function Topology({
+  windowRows,
+  sample,
+  config,
+  focus,
+  select,
+}: {
+  windowRows: Track[]
+  sample?: Sample
+  config: Config
+  focus: string
+  select: (id: string) => void
+}) {
+  const rows = sample?.replicas ?? []
+  const ids = sample
+    ? [...new Set(rows.map((r) => r.worker_id))]
+    : Array.from({ length: Math.min(6, config.nodes) }, (_, i) => 'w' + (i + 1))
+  const busy = rows.reduce((n, r) => n + Math.min(r.busy, r.capacity), 0),
+    cap = rows.reduce((n, r) => n + r.capacity, 0)
+  return (
+    <section className="st-topology">
+      <div className="st-line">
+        <h2>
+          <Boxes />
+          资源拓扑
+        </h2>
+        {sample ? (
+          <span>
+            逻辑槽位 {busy} / {cap}　·　排队 {sample.waiting}　·　在途 {sample.inflight}
+          </span>
+        ) : (
+          <span>配置预览 · 尚无运行读数</span>
+        )}
+      </div>
+      <div className="st-map" data-many={ids.length > 3}>
+        {ids.map((worker, i) => {
+          const replicas = rows.filter((r) => r.worker_id === worker)
+          return (
+            <article key={worker}>
+              <div className="st-line">
+                <strong>
+                  <Server />
+                  {worker}
+                </strong>
+                <small>{sample ? replicas.length + ' 副本' : '计划'}</small>
+              </div>
+              {!sample &&
+                Array.from({ length: Math.min(3, config.replicas) }, (_, j) => (
+                  <div key={j} className="st-ghost">
+                    r{i * config.replicas + j + 1}
+                    <span>{Number.isFinite(config.slots) ? config.slots : '—'} 槽</span>
+                  </div>
+                ))}
+              {replicas.map((r) => (
+                <button
+                  type="button"
+                  className="st-replica"
+                  key={r.replica_id}
+                  data-state={r.status}
+                  data-impaired={r.faults.length > 0}
+                  aria-pressed={focus === r.replica_id}
+                  onClick={() => select(r.replica_id)}
+                  title={
+                    r.profile +
+                    ' · ' +
+                    r.completed +
+                    ' 已完成 · ' +
+                    r.queued +
+                    ' 排队 · ' +
+                    r.faults.map((f) => faultNames[f as Fault] ?? f).join(' / ')
+                  }
+                >
+                  <span>
+                    <b>{r.replica_id}</b> {states[r.status] ?? r.status}
+                  </span>
+                  <span
+                    className="st-cells"
+                    aria-label={'已用槽位 ' + Math.min(r.busy, r.capacity) + ' / ' + r.capacity}
+                  >
+                    {Array.from({ length: r.capacity }, (_, j) => (
+                      <i
+                        key={j}
+                        data-level={j < r.busy ? (r.busy >= r.capacity ? 'high' : 'used') : 'free'}
+                      />
+                    ))}
+                  </span>
+                  <span>
+                    {Math.min(r.busy, r.capacity)}/{r.capacity}
+                    {r.queued > 0 && <em title="副本排队数量"> +{r.queued}</em>}
+                  </span>
+                </button>
+              ))}
+            </article>
+          )
+        })}
+      </div>
+      {windowRows.length > 1 && (
+        <div className="st-heat">
+          <div className="st-line">
+            <small>槽位占用 · 最近 {windowRows.length} 条采样</small>
+            <small>
+              {seconds(windowRows[0].sample.elapsed_ms)} —{' '}
+              {seconds(windowRows.at(-1)!.sample.elapsed_ms)}
+            </small>
+          </div>
+          {rows.map((r) => (
+            <div key={r.replica_id} className="st-band">
+              <b>{r.replica_id}</b>
+              {windowRows.map(({ sample, seq }) => {
+                const at = sample.replicas.find(
+                  (item) => item.replica_id === r.replica_id && item.worker_id === r.worker_id,
+                )
+                if (!at || !at.capacity) return <i key={seq} title="无采样" />
+                const percent = Math.min(100, Math.round((100 * at.busy) / at.capacity))
+                return (
+                  <i
+                    key={seq}
+                    data-heat={
+                      at.faults.length || at.status !== 'ready'
+                        ? 'fault'
+                        : percent >= 100
+                          ? 'full'
+                          : percent > 50
+                            ? 'high'
+                            : percent
+                              ? 'low'
+                              : 'free'
+                    }
+                    title={
+                      r.replica_id +
+                      ' · ' +
+                      seconds(sample.elapsed_ms) +
+                      ' · 占用 ' +
+                      percent +
+                      '% · 排队 ' +
+                      at.queued +
+                      ' · ' +
+                      (states[at.status] ?? at.status)
+                    }
+                  />
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="st-legend">
+        <i />
+        未占用
+        <i />
+        占用
+        <i />
+        满载
+        <i />
+        故障 / 离线<span>逻辑资源 · 非 GPU 实测</span>
+      </div>
+    </section>
+  )
+}
+
+export function MetricsStrip({ sample }: { sample?: Sample }) {
+  const m = sample?.metrics
+  return (
+    <div className="st-metrics">
+      {[
+        ['吞吐 · req/s', fmt(m?.rps, 2)],
+        ['达标 · req/s', fmt(m?.goodput, 2)],
+        ['P95 端到端 · ms', fmt(m?.e2e_ms.p95)],
+        ['P95 首 Token · ms', fmt(m?.ttft_ms.p95)],
+        ['SLA 达标率', m?.sla_rate == null ? '—' : fmt(m.sla_rate * 100) + '%'],
+        ['成功 / 错误', m ? m.ok + ' / ' + m.errors : '—'],
+      ].map(([key, value]) => (
+        <div key={key}>
+          <small>{key}</small>
+          <strong>{value}</strong>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+type Track = { seq: number; sample: Sample }
+const lines = {
+  rps: '吞吐 req/s',
+  tokens: 'Token/s',
+  queue: '排队 P95',
+  ttft: '首 Token P95',
+  latency: '端到端 P95',
+}
+type Metric = keyof typeof lines
+function value(s: Sample, k: Metric) {
+  const m = s.metrics
+  return {
+    rps: m.rps,
+    tokens: m.tokens_s,
+    latency: m.e2e_ms.p95,
+    queue: m.queue_ms.p95,
+    ttft: m.ttft_ms.p95,
+  }[k]
+}
+function Graph({
+  track,
+  metric,
+  end,
+  selected,
+  events,
+}: {
+  track: Track[]
+  metric: Metric
+  end: number
+  selected: number
+  events: Entry[]
+}) {
+  const max = track.reduce((v, t) => Math.max(v, value(t.sample, metric) ?? 0), 0)
+  const x = (at: number) => (at * 650) / end
+  const points: string[] = []
+  let last: number | undefined
+  for (const { sample: s } of track) {
+    const v = value(s, metric)
+    if (v == null) {
+      last = undefined
+      continue
+    }
+    const y = 61 - (v * 55) / (max || 1)
+    points.push((last == null ? 'M' : 'H') + x(s.elapsed_ms) + (last == null ? ' ' : 'V') + y)
+    last = y
+  }
+  const current = track[selected]?.sample
+  const reading = current ? value(current, metric) : null
+  return (
+    <div className={'st-graph st-' + metric}>
+      <div>
+        <small>{lines[metric]}</small>
+        <b>{fmt(reading)}</b>
+      </div>
+      <svg
+        viewBox="0 0 650 68"
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={lines[metric] + ' 采样趋势'}
+      >
+        <path d="M0 6H650 M0 33H650 M0 61H650" stroke="#263548" fill="none" strokeDasharray="3 4" />
+        {events.map((e) => (
+          <path
+            key={e.seq}
+            stroke={e.kind === 'fault' ? '#f77b59' : '#55e5bd'}
+            opacity=".6"
+            d={'M' + x(e.at_ms) + ' 0V68'}
+          />
+        ))}
+        <path
+          d={points.join('')}
+          stroke="currentColor"
+          fill="none"
+          strokeWidth="1.7"
+          vectorEffect="non-scaling-stroke"
+        />
+        {current && <path stroke="#93a5bc" d={'M' + x(current.elapsed_ms) + ' 0V68'} />}
+        {current && reading != null && (
+          <circle
+            cx={x(current.elapsed_ms)}
+            cy={61 - (reading * 55) / (max || 1)}
+            fill="currentColor"
+            r="3.3"
+          />
+        )}
+      </svg>
+      <small>
+        {fmt(max)}
+        <br />0
+      </small>
+    </div>
+  )
+}
+
+export function Charts({
+  track,
+  events,
+  index,
+  seek,
+  replay,
+}: {
+  track: Track[]
+  events: Entry[]
+  index: number
+  seek: (n: number) => void
+  replay: boolean
+}) {
+  const [metric, choose] = useState<Metric>('latency')
+  const [playing, play] = useState(false),
+    [speed, rate] = useState(1)
+  const markers = useMemo(
+    () => events.filter((e) => e.kind === 'fault' || e.kind === 'recovery'),
+    [events],
+  )
+  const last = track.length - 1
+  const end = Math.max(1, track[last]?.sample.elapsed_ms ?? 0, markers.at(-1)?.at_ms ?? 0)
+  useEffect(() => {
+    if (!playing || !replay) return
+    if (index >= last) {
+      play(false)
+      return
+    }
+    const t = setTimeout(() => seek(index + 1), 500 / speed)
+    return () => clearTimeout(t)
+  }, [index, last, playing, speed, replay, seek])
+  const jump = (i: number) => {
+    play(false)
+    seek(i)
+  }
+  const toggle = () => {
+    if (!playing && index === last) seek(0)
+    play(!playing)
+  }
+  return (
+    <section className="st-curves">
+      <div className="st-line">
+        <h2>
+          <Activity />
+          累计趋势
+        </h2>
+        <select
+          aria-label="趋势指标"
+          value={metric}
+          onChange={(e) => choose(e.target.value as Metric)}
+        >
+          {(Object.keys(lines) as Metric[])
+            .filter((k) => k !== 'rps')
+            .map((k) => (
+              <option value={k} key={k}>
+                {lines[k]}
+                {k !== 'tokens' ? ' · ms' : ''}
+              </option>
+            ))}
+        </select>
+      </div>
+      {!track.length ? (
+        <div className="st-empty">
+          <Radio />
+          等待实际采样
+          <br />
+          运行后显示吞吐量、延迟与故障时间标记
+        </div>
+      ) : (
+        <>
+          <Graph track={track} selected={index} end={end} metric="rps" events={markers} />
+          <Graph track={track} selected={index} end={end} metric={metric} events={markers} />
+          <div className="st-line st-axis">
+            <small>0 s</small>
+            <small>橙线 注入　绿线 恢复　·　按采样时刻</small>
+            <small>{seconds(end)}</small>
+          </div>
+          {markers.length > 0 && (
+            <div className="st-markers" aria-label="故障恢复时间轴">
+              {markers.map((e) => {
+                const value = e.detail.recovery_ms ?? e.detail.duration_ms
+                const at = track.findIndex((t) => t.seq >= e.seq)
+                return (
+                  <button
+                    aria-label={'定位事件 ' + e.seq}
+                    key={e.seq}
+                    disabled={!replay || at < 0}
+                    onClick={() => jump(at)}
+                    title="定位事件后的第一条采样"
+                    data-recovery={e.kind === 'recovery'}
+                  >
+                    <b>{seconds(e.at_ms)}</b>
+                    {states[e.kind]} {String(e.detail.replica_id ?? e.detail.worker_id ?? '')}{' '}
+                    {typeof value === 'number' ? fmt(value) + ' ms' : ''}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          <div className="st-transport">
+            <button
+              disabled={!replay || index <= 0}
+              aria-label="上一帧"
+              onClick={() => jump(index - 1)}
+            >
+              <ChevronLeft />
+            </button>
+            <button disabled={!replay || last < 1} onClick={toggle}>
+              {playing ? <Pause /> : <Play />}
+              {playing ? '暂停回放' : '回放'}
+            </button>
+            <button
+              disabled={!replay || index >= last}
+              aria-label="下一帧"
+              onClick={() => jump(index + 1)}
+            >
+              <ChevronRight />
+            </button>
+            <input
+              aria-label="采样位置"
+              type="range"
+              min={0}
+              max={last}
+              value={Math.max(0, index)}
+              disabled={!replay}
+              onChange={(e) => jump(Number(e.target.value))}
+            />
+            <span>{seconds(track[index]?.sample.elapsed_ms ?? 0)}</span>
+            <select
+              aria-label="回放帧率"
+              disabled={!replay}
+              value={speed}
+              onChange={(e) => rate(Number(e.target.value))}
+            >
+              {[0.5, 1, 2, 4].map((n) => (
+                <option key={n} value={n}>
+                  {2 * n} 帧/s
+                </option>
+              ))}
+            </select>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}

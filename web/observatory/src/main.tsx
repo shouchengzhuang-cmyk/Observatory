@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import Research from './Research'
 import { useEffectEvent, useEffect, useRef, useState, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -633,9 +634,12 @@ function App() {
     </div>
   )
 }
+const Storm = lazy(() => import('./storm/Storm'))
 const control = document.querySelector('meta[name="observatory-mode"][content="control"]')
 createRoot(document.getElementById('root')!).render(
-  control ? (
+  !control && location.pathname === '/storm' ? (
+    <Suspense fallback={<p role="status">正在加载 STORM…</p>}><Storm /></Suspense>
+  ) : control ? (
     <Live
       onBack={() => {
         if (document.querySelector('meta[name="observatory-demo"]'))
