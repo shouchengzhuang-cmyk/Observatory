@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 test('two Workers, blocked queue, cancellation, release and retry', async ({ page }) => {
   test.setTimeout(90000)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  await page.goto('http://127.0.0.1:8891/observatory/')
+  await page.goto(process.env.CONVERGENCE_ISOLATED === '1' ? 'http://127.0.0.1:18891/observatory/' : 'http://127.0.0.1:8891/observatory/')
   await expect(page.locator('meta[name=observatory-demo]')).toHaveAttribute('content', 'loopback')
   await button('进入隔离演示').click()
   await expect(page.locator('.ol-node').filter({ hasText: /demo-node-[12]/ })).toHaveCount(2)

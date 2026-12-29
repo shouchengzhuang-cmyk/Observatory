@@ -313,8 +313,8 @@ function App() {
           className="navlink"
           onClick={() => {
             play(false)
-            if (location.port === '8892' && location.hostname === '127.0.0.1')
-              location.assign('http://127.0.0.1:8891/observatory/')
+            if (['8892', '18892'].includes(location.port) && location.hostname === '127.0.0.1')
+              location.assign(`http://127.0.0.1:${Number(location.port) - 1}/observatory/`)
             else setLive(true)
           }}
         >
@@ -625,7 +625,7 @@ function App() {
                 同一时刻完成先于到达，再按优先级、到达时间和编号择优。圆环代表所选任务，实线表示运行节点，虚线表示排队，进度条是执行时间占比。节点
                 N01 对应引擎编号 0，槽位只示意数量。
               </p>
-              <p>Observatory 0.2.0 · Mini AI Cloud · 本机离散事件仿真</p>
+              <p>Observatory 0.3.0 · Mini AI Cloud · 本机离散事件仿真</p>
             </>
           )}
         </dialog>
@@ -639,7 +639,7 @@ createRoot(document.getElementById('root')!).render(
     <Live
       onBack={() => {
         if (document.querySelector('meta[name="observatory-demo"]'))
-          location.assign('http://127.0.0.1:8892/')
+          location.assign(location.port === '18891' ? 'http://127.0.0.1:18892/' : 'http://127.0.0.1:8892/')
       }}
     />
   ) : (

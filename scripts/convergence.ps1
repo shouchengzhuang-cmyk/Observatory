@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet("Start", "Stop", "StopMini")][string]$Action,
     [switch]$NoBrowser,
@@ -15,10 +15,16 @@ if (-not (Test-Path -LiteralPath $miniPython -PathType Leaf)) {
     $miniPython = Join-Path $mini ".venv\Scripts\python.exe"
 }
 $dist = Join-Path $root "web\observatory\dist"
-$portal = "http://127.0.0.1:8891/observatory/"
+$miniPort = 8891
+$labPort = 8892
+if ($env:CONVERGENCE_ISOLATED -eq "1") {
+    $miniPort = 18891
+    $labPort = 18892
+}
+$portal = "http://127.0.0.1:${miniPort}/observatory/"
 $stateDir = Join-Path $root "build\convergence"
-$statePath = Join-Path $stateDir "mini-8891.json"
-$env:OBSERVATORY_PORT = "8892"
+$statePath = Join-Path $stateDir "mini-${miniPort}.json"
+$env:OBSERVATORY_PORT = "${labPort}"
 $env:OBSERVATORY_NO_BROWSER = "1"
 $env:MINI_OBSERVATORY_DIST = $dist
 
@@ -51,7 +57,7 @@ function Start-Mini {
     $marker = Join-Path $stateDir "stop-$instance.signal"
     $params = @{
         FilePath = $miniPython
-        ArgumentList = @("-m", "scripts.observatory_demo", "--port", "8891", "--stop-file", ('"' + $marker + '"'))
+        ArgumentList = @("-m", "scripts.observatory_demo", "--port", "${miniPort}", "--stop-file", ('"' + $marker + '"'))
         WorkingDirectory = $mini
         WindowStyle = "Hidden"
         PassThru = $true
@@ -61,6 +67,12 @@ function Start-Mini {
     if ($Cpu) {
         Write-Host "Starting Mini and local llama.cpp CPU model. Waiting for readiness..."
         $params.ArgumentList += "--cpu"
+        if ($env:CONVERGENCE_CPU_DIR) {
+            $cpuDir = (Resolve-Path -LiteralPath $env:CONVERGENCE_CPU_DIR).Path
+            $params.ArgumentList += @("--cpu-dir", ('"' + $cpuDir + '"'))
+        } elseif ($env:CONVERGENCE_ISOLATED -eq "1") {
+            throw "Set CONVERGENCE_CPU_DIR to an isolated model directory."
+        }
     }
     $process = Start-Process @params
     try {
@@ -88,7 +100,7 @@ function Stop-Mini {
     if (-not $instance.Process.WaitForExit(60000)) {
         throw "Mini shutdown pending. No processes were force-terminated."
     }
-    Write-Host "Mini demo stopped on port 8891."
+    Write-Host "Mini demo stopped on port ${miniPort}."
 }
 
 function Wait-ForPortal {
@@ -106,7 +118,7 @@ function Wait-ForPortal {
             }
             try {
                 $body = $http.GetStringAsync($portal).GetAwaiter().GetResult()
-                $ready = $http.GetStringAsync("http://127.0.0.1:8891/readyz").GetAwaiter().GetResult()
+                $ready = $http.GetStringAsync("http://127.0.0.1:${miniPort}/readyz").GetAwaiter().GetResult()
                 if ($body.Contains('name="observatory-demo" content="loopback"') -and
                     ($ready | ConvertFrom-Json).status -eq "ok") {
                     return
@@ -133,13 +145,13 @@ function Start-Convergence {
     if ($existingMini -and $Cpu -and -not $existingMini.Cpu) {
         throw "Fake-only session already running. Run Stop-Convergence.cmd before starting CPU mode."
     }
-    if (-not $existingMini -and (Test-PortListener 8891)) {
-        throw "Port 8891 is busy. The existing service was left untouched."
+    if (-not $existingMini -and (Test-PortListener ${miniPort})) {
+        throw "Port ${miniPort} is busy. The existing service was left untouched."
     }
-    $existingLab = Test-PortListener 8892
+    $existingLab = Test-PortListener ${labPort}
     if ($existingLab) {
-        & $labPython -c "from scripts.observatory_desktop import running; raise SystemExit(not running(8892))"
-        if ($LASTEXITCODE -ne 0) { throw "Port 8892 is busy. The existing service was left untouched." }
+        & $labPython -c "from scripts.observatory_desktop import running; raise SystemExit(not running(${labPort}))"
+        if ($LASTEXITCODE -ne 0) { throw "Port ${labPort} is busy. The existing service was left untouched." }
     }
     New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
     try {
@@ -152,11 +164,11 @@ function Start-Convergence {
         throw
     }
     Write-Host "Mini: $portal"
-    Write-Host "Lab:  http://127.0.0.1:8892/"
+    Write-Host "Lab:  http://127.0.0.1:${labPort}/"
     if (-not $NoBrowser) { Start-Process -FilePath $portal }
 }
 
-$mutex = [Threading.Mutex]::new($false, "Local\MiniAICloud.Convergence.8891.8892")
+$mutex = [Threading.Mutex]::new($false, "Local\MiniAICloud.Convergence.${miniPort}.${labPort}")
 $held = $false
 Push-Location -LiteralPath $root
 try {

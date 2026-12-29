@@ -5,7 +5,7 @@ test('CPU mode: stream, nonstream, archive, comparison, stop and start', async (
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
-  await page.goto('http://127.0.0.1:8891/observatory/')
+  await page.goto(process.env.CONVERGENCE_ISOLATED === '1' ? 'http://127.0.0.1:18891/observatory/' : 'http://127.0.0.1:8891/observatory/')
   await expect(page.locator('meta[name=observatory-demo]')).toHaveAttribute('content', 'loopback')
   await click('进入隔离演示')
   await click('Gateway')
