@@ -57,11 +57,14 @@ const fmtTime = (iso: string): string => {
   return Number.isFinite(t) ? new Date(t).toTimeString().slice(0, 8) : '--:--:--'
 }
 
-const toPoint = (d: DeviceSample, stamp: number): Point => {
+export const capacityOnly = (d: DeviceSample) =>
+  !!d.kubernetes_resource_name || d.health === 'inventory-only'
+
+export const toPoint = (d: DeviceSample, stamp: number): Point => {
   const t = d.telemetry
   const telemetry =
     !d.fake &&
-    !d.kubernetes_resource_name &&
+    !capacityOnly(d) &&
     t &&
     Number.isFinite(Date.parse(t.sampled_at)) &&
     ((d.vendor === 'nvidia' && t.source === 'nvml') ||
@@ -73,7 +76,7 @@ const toPoint = (d: DeviceSample, stamp: number): Point => {
     sampled: telemetry?.sampled_at ?? null,
     driver: telemetry?.driver_version ?? null,
     memPct:
-      d.memory_total_mb > 0 && d.memory_free_mb !== null
+      !capacityOnly(d) && d.memory_total_mb > 0 && d.memory_free_mb !== null
         ? clampPct(((d.memory_total_mb - d.memory_free_mb) / d.memory_total_mb) * 100)
         : null,
     utilPct: clampPct(telemetry?.utilization_pct),
@@ -89,12 +92,17 @@ const toPoint = (d: DeviceSample, stamp: number): Point => {
 const xAt = (i: number, n: number): number => (n <= 1 ? W / 2 : PAD + (i / (n - 1)) * (W - PAD * 2))
 const yAt = (v: number): number => H - PAD - (v / 100) * (H - PAD * 2)
 
+function gap(a: Point, b: Point) {
+  const delta = Date.parse(b.at) - Date.parse(a.at)
+  return delta > 15000 || delta < 0
+}
+
 function buildSeries(pts: Point[], pick: (p: Point) => number | null) {
   let d = ''
   const dots: Array<[number, number]> = []
   let open = false
   for (let i = 0; i < pts.length; i++) {
-    if (i > 0 && Date.parse(pts[i].at) - Date.parse(pts[i - 1].at) > 15000) open = false
+    if (i > 0 && gap(pts[i - 1], pts[i])) open = false
     const v = pick(pts[i])
     if (v === null) {
       open = false
@@ -103,12 +111,9 @@ function buildSeries(pts: Point[], pick: (p: Point) => number | null) {
     const x = xAt(i, pts.length)
     const y = yAt(v)
     d += `${open ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`
-    const isolatedLeft =
-      !i || pick(pts[i - 1]) === null || Date.parse(pts[i].at) - Date.parse(pts[i - 1].at) > 15000
+    const isolatedLeft = !i || pick(pts[i - 1]) === null || gap(pts[i - 1], pts[i])
     const isolatedRight =
-      i === pts.length - 1 ||
-      pick(pts[i + 1]) === null ||
-      Date.parse(pts[i + 1].at) - Date.parse(pts[i].at) > 15000
+      i === pts.length - 1 || pick(pts[i + 1]) === null || gap(pts[i], pts[i + 1])
     if (isolatedLeft && isolatedRight) dots.push([x, y])
     open = true
   }
@@ -154,10 +159,6 @@ export function DeviceHistory({
   const activeIdx = cursor === null ? last : Math.min(cursor, last)
   const active = points[activeIdx]
   const isLive = cursor === null
-  const mem = buildSeries(points, (p) => p.memPct)
-  const util = buildSeries(points, (p) => p.utilPct)
-  const cx = xAt(activeIdx, points.length)
-
   const timeline = points.reduce<Array<{ at: string; text: string }>>((acc, p, i) => {
     const prev = i > 0 ? points[i - 1] : null
     const tags: string[] = []
@@ -195,7 +196,7 @@ export function DeviceHistory({
     <section className="odh-root" tabIndex={0} onKeyDown={onKeyDown} aria-label="设备会话历史观察">
       <div className="odh-meta">
         <span className="odh-tag">
-          {device.fake ? '模拟' : device.kubernetes_resource_name ? '逻辑容量' : '库存'}
+          {device.fake ? '模拟' : capacityOnly(device) ? '逻辑容量' : '库存'}
         </span>
         <span className="odh-tag">
           {active.source ? `${active.source.toUpperCase()} 遥测` : '无厂商遥测'}
@@ -222,31 +223,7 @@ export function DeviceHistory({
           {fmtTime(active.at)}
         </span>
       </div>
-      <svg
-        className="odh-chart"
-        viewBox={`0 0 ${W} ${H}`}
-        role="img"
-        aria-label="显存占用与计算利用率趋势"
-      >
-        <line className="odh-grid" x1={PAD} y1={yAt(100)} x2={W - PAD} y2={yAt(100)} />
-        <line className="odh-grid" x1={PAD} y1={yAt(50)} x2={W - PAD} y2={yAt(50)} />
-        <line className="odh-grid" x1={PAD} y1={yAt(0)} x2={W - PAD} y2={yAt(0)} />
-        {mem.d && <path className="odh-line-mem" d={mem.d} fill="none" />}
-        {util.d && <path className="odh-line-util" d={util.d} fill="none" />}
-        {mem.dots.map(([x, y], i) => (
-          <circle key={`m${i}`} className="odh-dot-mem" cx={x} cy={y} r={2} />
-        ))}
-        {util.dots.map(([x, y], i) => (
-          <circle key={`u${i}`} className="odh-dot-util" cx={x} cy={y} r={2} />
-        ))}
-        <line className="odh-cursor" x1={cx} y1={PAD} x2={cx} y2={H - PAD} />
-        {active.memPct !== null && (
-          <circle className="odh-focus-mem" cx={cx} cy={yAt(active.memPct)} r={2.8} />
-        )}
-        {active.utilPct !== null && (
-          <circle className="odh-focus-util" cx={cx} cy={yAt(active.utilPct)} r={2.8} />
-        )}
-      </svg>
+      <DeviceTrend points={points} activeIdx={activeIdx} />
       <div className="odh-controls">
         <input
           className="odh-slider"
@@ -290,5 +267,41 @@ export function DeviceHistory({
         {active.sampled && <> · 遥测时间 {fmtTime(active.sampled)}</>}
       </p>
     </section>
+  )
+}
+
+export function DeviceTrend({ points, activeIdx }: { points: Point[]; activeIdx: number }) {
+  const active = points[activeIdx]
+  const mem = buildSeries(points, (p) => p.memPct)
+  const util = buildSeries(points, (p) => p.utilPct)
+  const cx = xAt(activeIdx, points.length)
+
+  return (
+    <svg
+      className="odh-chart"
+      viewBox={`0 0 ${W} ${H}`}
+      role="img"
+      preserveAspectRatio="none"
+      aria-label="显存占用与计算利用率趋势"
+    >
+      <line className="odh-grid" x1={PAD} y1={yAt(100)} x2={W - PAD} y2={yAt(100)} />
+      <line className="odh-grid" x1={PAD} y1={yAt(50)} x2={W - PAD} y2={yAt(50)} />
+      <line className="odh-grid" x1={PAD} y1={yAt(0)} x2={W - PAD} y2={yAt(0)} />
+      {mem.d && <path className="odh-line-mem" d={mem.d} fill="none" />}
+      {util.d && <path className="odh-line-util" d={util.d} fill="none" />}
+      {mem.dots.map(([x, y], i) => (
+        <circle key={`m${i}`} className="odh-dot-mem" cx={x} cy={y} r={2} />
+      ))}
+      {util.dots.map(([x, y], i) => (
+        <circle key={`u${i}`} className="odh-dot-util" cx={x} cy={y} r={2} />
+      ))}
+      <line className="odh-cursor" x1={cx} y1={PAD} x2={cx} y2={H - PAD} />
+      {active.memPct !== null && (
+        <circle className="odh-focus-mem" cx={cx} cy={yAt(active.memPct)} r={2.8} />
+      )}
+      {active.utilPct !== null && (
+        <circle className="odh-focus-util" cx={cx} cy={yAt(active.utilPct)} r={2.8} />
+      )}
+    </svg>
   )
 }

@@ -268,7 +268,8 @@ export function Fleet({ workers }: { workers: Worker[] }) {
   )
 }
 
-import { DeviceHistory, type DeviceSample } from './DeviceHistory'
+import { DeviceArchive } from './DeviceHistoryArchive'
+import { capacityOnly, DeviceHistory, type DeviceSample } from './DeviceHistory'
 import './DeviceHistory.css'
 type Devices = {
   worker_id: string
@@ -347,6 +348,7 @@ export function NodeDetail({
                   key={[
                     session.project.id,
                     node.id,
+                    node.worker_session_id,
                     d.vendor,
                     d.device_key ?? d.device_index,
                     d.model,
@@ -368,11 +370,21 @@ export function NodeDetail({
                   </div>
                   <p>
                     {d.vendor} · {d.accelerator_kind} ·{' '}
-                    {d.fake ? 'Fake 库存' : d.kubernetes_resource_name ? '插件容量槽' : '设备上报'}
+                    {d.fake ? 'Fake 库存' : capacityOnly(d) ? '插件容量槽' : '设备上报'}
                   </p>
                   <small>
-                    显存空闲 {d.memory_free_mb ?? '—'} / {d.memory_total_mb} MiB ·{' '}
-                    {time(d.last_seen_at)}
+                    {capacityOnly(d) ? (
+                      <>
+                        声明容量 {d.memory_total_mb > 0 ? d.memory_total_mb + ' MiB' : '未知'} ·
+                        显存占用未知
+                      </>
+                    ) : (
+                      <>
+                        显存空闲 {d.memory_free_mb ?? '—'} / {d.memory_total_mb} MiB
+                      </>
+                    )}
+                    <br />
+                    库存采集 {dateTime(d.last_seen_at)}
                   </small>
                   {d.task_id ? (
                     <button className="ol-link" onClick={() => openTask(d.task_id!)}>
@@ -382,8 +394,16 @@ export function NodeDetail({
                   ) : (
                     <p>{d.reserved ? '已预留 · 无可见关联任务' : '无设备级预留'}</p>
                   )}
-                  {devices.stamp && (
+                  {devices.stamp && !capacityOnly(d) && (
                     <DeviceHistory device={d} stamp={devices.stamp} stale={!!devices.error} />
+                  )}
+                  {d.device_key && !d.fake && !capacityOnly(d) && (
+                    <DeviceArchive
+                      session={session}
+                      worker={node.id}
+                      device={d}
+                      deviceKey={d.device_key}
+                    />
                   )}
                 </article>
               ))}

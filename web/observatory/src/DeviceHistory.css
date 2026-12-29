@@ -88,3 +88,187 @@
     margin: 4px 0 0;
   }
 }
+.obs-live .ol-devices .odha-open {
+  margin-top: 10px;
+  width: 100%;
+  background: transparent;
+  color: #b7cce3;
+}
+.obs-live dialog.odha {
+  width: min(624px, 94vw);
+  max-height: 94dvh;
+  padding: 20px 24px;
+  margin: auto;
+  font-size: 13px;
+  background: #101823;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  & .odha-heading,
+  & .odha-strip,
+  & .odha-clock,
+  & .odha-transport {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  & .odha-heading {
+    flex-wrap: nowrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--ol-rule);
+    gap: 12px;
+    & strong {
+      font-size: 16px;
+    }
+    & small {
+      display: block;
+    }
+    & > svg {
+      color: var(--ol-accent);
+      flex-shrink: 0;
+    }
+    & button {
+      margin-left: auto;
+    }
+  }
+  & button,
+  & select {
+    padding: 5px 10px;
+    min-height: 32px;
+    gap: 5px;
+    font-size: 12px;
+    margin: 0;
+  }
+  & .odha-strip {
+    margin: 12px 0 16px;
+    & span {
+      margin-right: auto;
+      color: #b3cbf3;
+      font-size: 12px;
+    }
+  }
+  & .odha-clock {
+    justify-content: space-between;
+    & time {
+      font-size: 18px;
+      font-weight: 600;
+    }
+    & span {
+      color: var(--ol-dim);
+    }
+  }
+  & .odha-readings {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-top: 12px;
+    color: var(--ol-dim);
+    font-size: 12px;
+    & b {
+      display: block;
+      font-size: 18px;
+      color: var(--ol-fg);
+      font-weight: 550;
+    }
+    & span:first-child b {
+      color: #82b8ff;
+    }
+    & span:nth-child(2) b {
+      color: var(--ol-accent);
+    }
+  }
+  & .odha-plot {
+    background: #0a121b;
+    border: 1px solid var(--ol-rule);
+    padding: 8px 6px 2px;
+    & svg {
+      margin: 0;
+      height: clamp(78px, 16vh, 144px);
+      max-height: none;
+    }
+    & .odh-slider {
+      display: block;
+      width: 100%;
+      padding: 0;
+      min-height: 24px;
+    }
+  }
+  & .odha-transport {
+    margin: 12px 0;
+    & small {
+      margin-left: auto;
+    }
+  }
+  & .odha-details {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 14px;
+    padding: 12px 0 8px;
+    border-top: 1px solid var(--ol-rule);
+    & span {
+      color: var(--ol-dim);
+    }
+  }
+  & .odha-status {
+    min-height: 170px;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 10px;
+    text-align: center;
+    & button + button {
+      margin-left: 8px;
+    }
+  }
+  @media (max-width: 520px) {
+    padding: 12px;
+    & .odha-readings {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+    }
+    & .odha-strip span,
+    & .odha-transport small {
+      width: 100%;
+    }
+    & .odha-transport {
+      gap: 4px;
+    }
+    & .odha-clock {
+      gap: 2px;
+    }
+  }
+}
+.obs-live dialog.odha .odha-plot {
+  padding-bottom: 6px;
+  & .odha-grid {
+    position: relative;
+    padding-left: 30px;
+  }
+  & .odha-axis {
+    position: absolute;
+    inset: 0 auto 0 0;
+    padding: 1px 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    text-align: right;
+    color: var(--ol-dim);
+    font-size: 10px;
+  }
+  & .odh-slider,
+  & .odha-range {
+    margin-left: 30px;
+    width: calc(100% - 30px);
+  }
+  & .odha-range {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 4px;
+    font-size: 11px;
+    color: var(--ol-dim);
+  }
+  & .odh-line-util,
+  & .odh-line-mem {
+    vector-effect: non-scaling-stroke;
+    stroke-width: 2;
+  }
+}
