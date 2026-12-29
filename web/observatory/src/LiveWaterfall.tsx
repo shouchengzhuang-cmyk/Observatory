@@ -89,6 +89,7 @@ export default function Waterfall({
   }, [events, duration])
 
   const [position, setPosition] = useState<number | null>(null)
+  const [speed, setSpeed] = useState(1)
   const [playing, setPlaying] = useState(false)
   useEffect(() => {
     if (!playing) return
@@ -97,11 +98,11 @@ export default function Waterfall({
     function tick(now: number) {
       const dt = Math.max(0, now - last)
       last = now
-      setPosition((p) => Math.min(1, (p ?? 0) + dt / 6000))
+      setPosition((p) => Math.min(1, (p ?? 0) + (dt * speed) / 6000))
       frame = requestAnimationFrame(tick)
     }
     return () => cancelAnimationFrame(frame)
-  }, [playing])
+  }, [playing, speed])
   useEffect(() => {
     if (position === 1) setPlaying(false)
   }, [position])
@@ -178,6 +179,17 @@ export default function Waterfall({
         </div>
         {hasDur && realTotal > 0 && (
           <div className="ow-play">
+            <select
+              aria-label="链路回放倍速"
+              value={speed}
+              onChange={(e) => setSpeed(Number(e.target.value))}
+            >
+              {[0.5, 1, 2, 4].map((n) => (
+                <option key={n} value={n}>
+                  {n}×
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               onClick={() => {
@@ -201,7 +213,9 @@ export default function Waterfall({
               }}
             />
             <span>
-              {cursor === null ? '按比例回放 · 6 s' : fmtMs(cursor) + ' / ' + fmtMs(realTotal)}
+              {cursor === null
+                ? '回放 · ' + 6 / speed + ' s'
+                : fmtMs(cursor) + ' / ' + fmtMs(realTotal)}
             </span>
           </div>
         )}

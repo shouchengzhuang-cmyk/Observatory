@@ -1,12 +1,23 @@
-import { useState } from 'react'
-import { Activity, ArrowUpRight, Radio, Search, LoaderCircle, CircleAlert } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  Maximize2,
+  Minimize2,
+  Activity,
+  ArrowUpRight,
+  Radio,
+  Search,
+  LoaderCircle,
+  CircleAlert,
+} from 'lucide-react'
 import { useFeed, time, failure, type Connected, type Service } from './LiveData'
 import { Empty, Fresh } from './LivePanels'
+import { TraceCompare } from './TraceCompare'
 import Waterfall from './LiveWaterfall'
 import './LiveWaterfall.css'
 import './LiveTrace.css'
 
-type Trace = {
+export type Trace = {
+  runtime?: string
   request_id: string
   started_at: string
   path: string
@@ -49,25 +60,51 @@ export function GatewayPanel({
     [note, notify] = useState(''),
     [filter, setFilter] = useState(''),
     [query, search] = useState('')
-  const feed = useFeed<{ items: Trace[] }>(
-    session,
-    'api/v1/observatory/gateway/traces?limit=50',
-    refresh + reload,
-    mode ? 450 : 2500,
-  )
-  const rows = feed.data?.items ?? []
-  const shown = rows.filter(
-    (t) =>
-      (!filter || (filter === 'errors' ? isError(t) : t.streamed)) &&
-      [t.request_id, t.replica_id, t.error_code, t.path, t.service_id]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  )
+  const scene = useRef<HTMLDivElement>(null)
+  const [expanded, expand] = useState(false)
+  useEffect(() => {
+    const changed = () => expand(document.fullscreenElement === scene.current)
+    document.addEventListener('fullscreenchange', changed)
+    return () => document.removeEventListener('fullscreenchange', changed)
+  }, [])
+  const [history, setHistory] = useState(false)
+  const [pinned, pin] = useState<Trace | null>(null)
+  const [since, setSince] = useState('')
+  const [cursors, setCursors] = useState<string[]>([])
+  const params = new URLSearchParams({ limit: '50' })
+  if (history) {
+    params.set('history', '1')
+    if (since && Number.isFinite(Date.parse(since))) params.set('since', String(Date.parse(since)))
+    if (filter) params.set(filter, '1')
+    if (query.trim()) params.set('q', query.trim())
+    if (cursors.length) params.set('before', cursors[cursors.length - 1])
+  }
+  const feed = useFeed<{
+    items: Trace[]
+    archive?: string
+    dropped?: number
+    next_cursor?: string
+  }>(session, 'api/v1/observatory/gateway/traces?' + params, refresh + reload, mode ? 450 : 2500)
+  useEffect(() => {
+    if (feed.error && !feed.data) pin(null)
+  }, [feed.error, feed.data])
+  const rows = history && !feed.data?.archive ? [] : (feed.data?.items ?? [])
+  const shown = history
+    ? rows
+    : rows.filter(
+        (t) =>
+          (!filter || (filter === 'errors' ? isError(t) : t.streamed)) &&
+          [t.request_id, t.replica_id, t.error_code, t.path, t.service_id]
+            .join(' ')
+            .toLowerCase()
+            .includes(query.trim().toLowerCase()),
+      )
   const item = selected ? shown.find((t) => t.request_id === selected) : shown[0]
   const service = services.find((s) => s.id === item?.service_id)
   async function probe(scenario: Mode) {
     if (mode) return
+    setHistory(false)
+    setCursors([])
     setMode(scenario)
     notify('')
     search('')
@@ -88,53 +125,129 @@ export function GatewayPanel({
     }
   }
   return (
-    <div className="ot-gateway">
+    <div className="ot-gateway" ref={scene}>
       <div className="ot-intro">
         <div>
           <h2>
             <Radio size={17} />
             推理请求追踪
           </h2>
-          <small>当前项目 · 此 API 进程最近 50 条 · 从鉴权通过开始，不采集请求正文</small>
+          <small>
+            当前项目 · {history ? '归档查询 · 每页 50 条' : '此 API 进程最近 50 条'} ·
+            从鉴权通过开始，不采集请求正文
+          </small>
         </div>
-        {session.isolated && (
-          <div className="ol-tools">
-            {probes.map(([id, label]) => (
-              <button
-                key={id}
-                disabled={!!mode}
-                onClick={() => probe(id)}
-                className={id === 'stream' ? 'ol-accent' : ''}
-              >
-                {mode === id && <LoaderCircle className="ot-spin" />}
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="ol-tools">
+          {session.isolated && (
+            <div className="ot-fake">
+              <span title="固定请求使用本机推理替身">Fake 探测</span>
+              {probes.map(([id, label]) => (
+                <button key={id} disabled={!!mode} onClick={() => probe(id)} title="使用推理替身">
+                  {mode === id && <LoaderCircle className="ot-spin" />}
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {document.fullscreenEnabled && (
+            <button
+              onClick={async () => {
+                try {
+                  if (expanded) await document.exitFullscreen()
+                  else await scene.current?.requestFullscreen()
+                } catch {
+                  notify('浏览器未允许全屏')
+                }
+              }}
+            >
+              {expanded ? <Minimize2 /> : <Maximize2 />}
+              {expanded ? '退出全屏' : '全屏演示'}
+            </button>
+          )}
+        </div>
       </div>
-      {session.isolated && (
-        <small className="ot-hint">
-          {mode
-            ? '请求处理中，首次需要启动本机 CPU 推理副本…'
-            : '本机 Fake 推理 · 首次成功路径会启动独立 CPU 服务节点。计时包含本机推理替身的延迟。'}
-        </small>
-      )}
+      {mode && <small className="ot-hint">Fake 探测中 · 首次使用会启动本机推理替身</small>}
       {note && <p role="status">{note}</p>}
       <div className="ot-grid">
         <section className="ol-panel ot-requests">
           <header>
-            <h2>请求记录 · {shown.length}</h2>
+            <div className="ot-switch">
+              {[false, true].map((h) => (
+                <button
+                  key={Number(h)}
+                  aria-pressed={history === h}
+                  onClick={() => {
+                    setHistory(h)
+                    setCursors([])
+                    select('')
+                    search('')
+                    setFilter('')
+                  }}
+                >
+                  {h ? '历史归档' : '实时采样'}
+                </button>
+              ))}
+            </div>
             <Fresh feed={feed} />
           </header>
+          {history && (
+            <div className="ot-history">
+              <label>
+                起始时间
+                <input
+                  aria-label="起始时间"
+                  type="datetime-local"
+                  value={since}
+                  onChange={(e) => {
+                    setSince(e.target.value)
+                    setCursors([])
+                    select('')
+                  }}
+                />
+              </label>
+              <div>
+                <button
+                  disabled={!cursors.length}
+                  onClick={() => {
+                    setCursors((c) => c.slice(0, -1))
+                    select('')
+                  }}
+                >
+                  上一页
+                </button>
+                第 {cursors.length + 1} 页
+                <button
+                  disabled={!feed.data?.next_cursor}
+                  onClick={() => {
+                    if (feed.data?.next_cursor) setCursors([...cursors, feed.data.next_cursor])
+                    select('')
+                  }}
+                >
+                  下一页
+                </button>
+              </div>
+              {feed.data?.archive === 'disabled'
+                ? '未启用归档，实时采样仍可用'
+                : feed.data?.archive === 'degraded'
+                  ? '归档降级，记录可能缺失'
+                  : feed.data?.archive === 'online'
+                    ? '已连接 · 按请求开始时间倒序'
+                    : feed.data
+                      ? '此版本未提供归档'
+                      : '正在查询'}
+              {!!feed.data?.dropped && <p>本进程丢弃 {feed.data.dropped} 次写入</p>}
+            </div>
+          )}
           <div className="ot-filter">
             <label>
               <Search size={14} />
               <input
                 aria-label="搜索请求"
+                maxLength={100}
                 placeholder="请求 ID、节点副本或错误码"
                 value={query}
                 onChange={(e) => {
+                  setCursors([])
                   search(e.target.value)
                   select('')
                 }}
@@ -144,6 +257,7 @@ export function GatewayPanel({
               aria-label="请求范围"
               value={filter}
               onChange={(e) => {
+                setCursors([])
                 setFilter(e.target.value)
                 select('')
               }}
@@ -168,11 +282,24 @@ export function GatewayPanel({
               onClick={() => select(t.request_id)}
             >
               <span>
-                <code>{short(t.request_id)}</code>　{t.streamed ? 'SSE' : 'JSON'}
-                <b>{t.outcome === 'pending' ? '传输中' : (t.status_code ?? t.outcome)}</b>
+                <code>{short(t.request_id)}</code>
+                <small>
+                  {t.runtime === 'real_cpu' ? 'CPU' : t.runtime === 'fake' ? 'Fake' : ''}
+                </small>
+                　{t.streamed ? 'SSE' : 'JSON'}
+                <b>
+                  {t.outcome === 'pending'
+                    ? history
+                      ? '未收尾'
+                      : '传输中'
+                    : (t.status_code ?? t.outcome)}
+                </b>
               </span>
               <span>
-                <time>{time(t.started_at)}</time>
+                <time>
+                  {history ? new Date(t.started_at).toLocaleDateString() + ' ' : ''}
+                  {time(t.started_at)}
+                </time>
                 <small>{t.error_code ?? ms(t.duration_ms)}</small>
               </span>
             </button>
@@ -187,6 +314,26 @@ export function GatewayPanel({
               </h2>
               <code>{item.request_id}</code>
             </header>
+            <div className="ot-switch ot-source">
+              <span>
+                {history ? '历史快照' : '实时采样'} ·{' '}
+                {item.runtime === 'real_cpu'
+                  ? 'Real CPU'
+                  : item.runtime === 'fake'
+                    ? 'Fake'
+                    : '运行环境未标注'}
+              </span>
+              <button
+                disabled={item.duration_ms === null}
+                onClick={() => pin(pinned ? null : item)}
+              >
+                {pinned ? '取消对比' : '固定为对比基准'}
+              </button>
+              {pinned && <small>基准 {short(pinned.request_id)} · 选择另一条请求对比</small>}
+            </div>
+            {pinned && pinned.request_id !== item.request_id && (
+              <TraceCompare a={pinned} b={item} />
+            )}
             <div className="ot-facts">
               <div>
                 请求结果
