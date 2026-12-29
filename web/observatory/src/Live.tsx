@@ -376,7 +376,7 @@ function Workspace({
         <strong>{session.project.name}</strong>
         <span className="ol-role">{role ?? kind}</span>
         <span className="ol-source">
-          {session.isolated ? '本机隔离 · Fake Runtime' : 'Mini API · 只读'}
+          {session.isolated ? '隔离任务 · Fake' : 'Mini API · 只读'}
         </span>
         <small>{session.isolated ? '任务 2 秒' : '列表 5 秒'} · 分项采样 · 本地时间</small>
         {issue && (
@@ -690,6 +690,26 @@ export default function Live({ onBack }: { onBack: () => void }) {
         project,
         isolated,
         get: access,
+        generate: async (prompt, stream, max, cancel) => {
+          if (!isolated || !demo) throw new ReadError(403)
+          const response = await fetch(new URL('v1/chat/completions', apiRoot), {
+            method: 'POST',
+            redirect: 'error',
+            mode: 'same-origin',
+            credentials: 'omit',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+            signal: AbortSignal.any([signal, cancel, AbortSignal.timeout(120000)]),
+            body: JSON.stringify({
+              model: 'observatory-cpu',
+              messages: [{ role: 'user', content: prompt }],
+              stream,
+              max_tokens: max,
+            }),
+          })
+          if (response.status === 401) disconnect('凭据已失效')
+          return response
+        },
         post: (path, data) => {
           if (!isolated) return Promise.reject(new ReadError(403))
           return access(path, signal, data)

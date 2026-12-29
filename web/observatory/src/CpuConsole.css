@@ -1,0 +1,80 @@
+.ocpu {
+  margin-top: 14px;
+  border: 1px solid #304151;
+  background: #101922;
+  color: #d9e6f1;
+  font-size: 13px;
+}
+.ocpu header,
+.ocpu footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ocpu header {
+  border-bottom: 1px solid #293845;
+  padding: 8px 14px;
+}
+.ocpu header > b,
+.ocpu strong[data-ready='true'] {
+  color: #5ee1c5;
+}
+.ocpu header > span {
+  color: #b9cadb;
+}
+.ocpu strong {
+  margin-left: auto;
+  color: #ffb66a;
+}
+.ocpu-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.ocpu-body > div {
+  min-width: 0;
+  padding: 12px;
+}
+.ocpu textarea {
+  display: block;
+  resize: vertical;
+  width: 100%;
+  min-height: 76px;
+  background: #0a111a;
+  color: #e6f0f9;
+  border: 1px solid #304252;
+  padding: 10px;
+  font: inherit;
+  line-height: 1.6;
+}
+.ocpu textarea:focus {
+  outline: 1px solid #4ddaba;
+}
+.ocpu footer {
+  margin-top: 8px;
+}
+.ocpu footer button {
+  margin-left: auto;
+}
+.ocpu-result {
+  background: #0b131c;
+  border-left: 1px solid #293845;
+}
+.ocpu-result footer {
+  margin: 0;
+  min-height: 30px;
+}
+.ocpu-result > div {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+  max-height: 158px;
+  overflow: auto;
+  margin-top: 6px;
+  font-size: 14px;
+}
+@media (max-width: 850px) {
+  .ocpu-body {
+    grid-template-columns: 1fr;
+  }
+}

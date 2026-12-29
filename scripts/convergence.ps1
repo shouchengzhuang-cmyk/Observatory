@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet("Start", "Stop")][string]$Action,
-    [switch]$NoBrowser
+    [Parameter(Mandatory)][ValidateSet("Start", "Stop", "StopMini")][string]$Action,
+    [switch]$NoBrowser,
+    [switch]$Cpu
 )
 
 Set-StrictMode -Version Latest
@@ -9,7 +10,10 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $mini = Join-Path (Split-Path -Parent $root) "Convergence-Mini"
 $labPython = Join-Path $root ".venv\Scripts\python.exe"
-$miniPython = Join-Path $mini ".venv\Scripts\python.exe"
+$miniPython = Join-Path $root "build\mini-cpu-venv\Scripts\python.exe"
+if (-not (Test-Path -LiteralPath $miniPython -PathType Leaf)) {
+    $miniPython = Join-Path $mini ".venv\Scripts\python.exe"
+}
 $dist = Join-Path $root "web\observatory\dist"
 $portal = "http://127.0.0.1:8891/observatory/"
 $stateDir = Join-Path $root "build\convergence"
@@ -35,6 +39,7 @@ function Get-OwnedMini {
     if ($process -and $process.StartTime.ToFileTimeUtc().ToString() -eq $state.created) {
         # Never terminate by PID. Signal only the unique marker passed to this launch.
         return [pscustomobject]@{
+            Cpu = ($state.PSObject.Properties.Name -contains "cpu" -and $state.cpu)
             Process = $process
             Marker = Join-Path $stateDir ("stop-" + [guid]$state.instance + ".signal")
         }
@@ -53,9 +58,14 @@ function Start-Mini {
         RedirectStandardOutput = (Join-Path $stateDir "mini.stdout.log")
         RedirectStandardError = (Join-Path $stateDir "mini.stderr.log")
     }
+    if ($Cpu) {
+        Write-Host "Starting Mini and local llama.cpp CPU model. Waiting for readiness..."
+        $params.ArgumentList += "--cpu"
+    }
     $process = Start-Process @params
     try {
         @{
+            cpu = [bool]$Cpu
             instance = $instance
             processId = $process.Id
             created = $process.StartTime.ToFileTimeUtc().ToString()
@@ -75,7 +85,7 @@ function Stop-Mini {
     if (-not (Test-Path -LiteralPath $instance.Marker)) {
         New-Item -ItemType File -Path $instance.Marker | Out-Null
     }
-    if (-not $instance.Process.WaitForExit(25000)) {
+    if (-not $instance.Process.WaitForExit(60000)) {
         throw "Mini shutdown pending. No processes were force-terminated."
     }
     Write-Host "Mini demo stopped on port 8891."
@@ -89,7 +99,7 @@ function Wait-ForPortal {
     $http = [Net.Http.HttpClient]::new($handler)
     $http.Timeout = [TimeSpan]::FromSeconds(3)
     try {
-        $limit = [DateTime]::UtcNow.AddSeconds(60)
+        $limit = [DateTime]::UtcNow.AddSeconds(210)
         while ([DateTime]::UtcNow -lt $limit) {
             if (-not (Get-OwnedMini)) {
                 throw "Mini exited. Check $stateDir\mini.stderr.log"
@@ -101,6 +111,8 @@ function Wait-ForPortal {
                     ($ready | ConvertFrom-Json).status -eq "ok") {
                     return
                 }
+            } catch [System.Threading.Tasks.TaskCanceledException] {
+                # A CPU model cold start can temporarily delay readiness checks.
             } catch [System.Net.Http.HttpRequestException] {
                 # The port may still be closed while the worker pool initializes.
             }
@@ -118,6 +130,9 @@ function Start-Convergence {
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file. See docs/launch.md." }
     }
     $existingMini = Get-OwnedMini
+    if ($existingMini -and $Cpu -and -not $existingMini.Cpu) {
+        throw "Fake-only session already running. Run Stop-Convergence.cmd before starting CPU mode."
+    }
     if (-not $existingMini -and (Test-PortListener 8891)) {
         throw "Port 8891 is busy. The existing service was left untouched."
     }
@@ -149,6 +164,7 @@ try {
     catch [Threading.AbandonedMutexException] { $held = $true }
     if (-not $held) { throw "Another Convergence operation is still in progress." }
     if ($Action -eq "Start") { Start-Convergence }
+    elseif ($Action -eq "StopMini") { Stop-Mini }
     else {
         try { Stop-Mini } finally { Invoke-Lab stop }
     }

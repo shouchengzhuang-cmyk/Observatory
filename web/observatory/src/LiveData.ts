@@ -159,6 +159,7 @@ export const failure = (e: unknown) => {
   return e.message
 }
 export type Post =
+  | { action: 'start' | 'stop' | 'restart' }
   | { scenario: 'batch' | 'retry' | 'single' | 'lease' | 'stream' | 'normal' | 'missing' }
   | Record<string, never>
 const lists = ['api/v1/tasks', 'api/v1/workers', 'api/v1/services']
@@ -170,7 +171,10 @@ export async function request<T>(
 ): Promise<T> {
   if (post && !demo) throw new ReadError(403)
   const response = await fetch(new URL(path, apiRoot), {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(post ? 15000 : 8000)]),
+    signal: AbortSignal.any([
+      signal,
+      AbortSignal.timeout(post && path === 'observatory-demo/cpu' ? 90000 : post ? 15000 : 8000),
+    ]),
     method: post ? 'POST' : 'GET',
     cache: 'no-store',
     mode: 'same-origin',
@@ -247,6 +251,7 @@ export type Session = {
   identity: Identity
   project: Project
   isolated: boolean
+  generate: (prompt: string, stream: boolean, max: number, signal: AbortSignal) => Promise<Response>
   get: <T>(path: string, signal: AbortSignal) => Promise<T>
   post: <T>(path: string, data: Post) => Promise<T>
 }

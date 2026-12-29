@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useFeed, time, failure, type Connected, type Service } from './LiveData'
 import { Empty, Fresh } from './LivePanels'
+import { CpuConsole } from './CpuConsole'
 import { TraceCompare } from './TraceCompare'
 import Waterfall from './LiveWaterfall'
 import './LiveWaterfall.css'
@@ -166,6 +167,19 @@ export function GatewayPanel({
           )}
         </div>
       </div>
+      {session.isolated && (
+        <CpuConsole
+          session={session}
+          refresh={refresh}
+          onRequest={(id) => {
+            setHistory(false)
+            setFilter('')
+            search('')
+            select(id)
+            update((n) => n + 1)
+          }}
+        />
+      )}
       {mode && <small className="ot-hint">Fake 探测中 · 首次使用会启动本机推理替身</small>}
       {note && <p role="status">{note}</p>}
       <div className="ot-grid">
