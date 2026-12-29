@@ -1,18 +1,20 @@
-# Convergence II · CPU 联合版 0.3.0
+# Convergence II · CPU 联合版 0.3.1
 
-[一页简介、技术总结与答辩](defense.md) · [架构与八张技术图](architecture.md) · [性能与原始数据](benchmark.md) · [实机录像](Real-CPU.mp4) · [截图](cpu-stream.png) · [Mini 的调度、安全、恢复与部署](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/blob/convergence-ii/v0.7.0/docs/convergence-release.md)
+[一页简介、技术总结与答辩](defense.md) · [架构与八张技术图](architecture.md) · [性能与原始数据](benchmark.md) · [实机录像](Real-CPU.mp4) · [截图](cpu-stream.png) · [Mini 的调度、安全、恢复与部署](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/blob/v0.7.1/docs/convergence-release.md)
 
 ## 版本与兼容性
 
-配套 Mini 0.7.0。保留原 Workbench、独立 C0 实验室和 [O1 基线](baselines.md)。[前期报告](convergence-ii.md)、[Trace 阶段](trace.md) 和 [早期验收](acceptance.md) 的数字仅适用于当时版本。本轮新增隔离端口与模型目录约束、Windows 子进程回收、SQLite 并发初始化保护、依赖安全修复及断网、异常退出、隔离事件验证。无需手工修改既有数据库。
+0.3.1 在编辑器首帧同步设置焦点，防止快速输入误改节点数。联合 CI 固定到 Mini 0.7.1 的 main 合并提交。旧标签 `convergence-ii/v0.3.0` 和 `convergence-ii/v0.7.0` 仅供回退。下表与基准保留封版时的历史实测。
+
+配套 Mini 0.7.1。保留原 Workbench、独立 C0 实验室和 [O1 基线](baselines.md)。[前期报告](convergence-ii.md)、[Trace 阶段](trace.md) 和 [早期验收](acceptance.md) 的数字仅适用于当时版本。本轮新增隔离端口与模型目录约束、Windows 子进程回收、SQLite 并发初始化保护、依赖安全修复及断网、异常退出、隔离事件验证。无需手工修改既有数据库。
 
 ## 从空目录运行
 
 Windows PowerShell，需要 Git、uv、Node 与 npm。首次安装依赖、模型和 llama.cpp 需网络及足够磁盘。请用空的专用目录，下面的模型下载路径与常用演示环境分离。
 
 ```powershell
-git clone --branch convergence-ii/v0.7.0 https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud.git Convergence-Mini
-git clone --branch convergence-ii/v0.3.0 https://github.com/shouchengzhuang-cmyk/Observatory.git Convergence
+git clone --branch v0.7.1 https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud.git Convergence-Mini
+git clone --branch v0.3.1 https://github.com/shouchengzhuang-cmyk/Observatory.git Convergence
 $env:CONVERGENCE_ISOLATED = '1'
 $env:CONVERGENCE_CPU_DIR = Join-Path $PWD 'model'
 Set-Location Convergence-Mini

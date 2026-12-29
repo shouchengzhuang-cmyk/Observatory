@@ -27,7 +27,7 @@ from observatory.engine.simulator import (
     simulate,
 )
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 ENGINE = "mini-ai-cloud.simulator/obs-1"
 STATIC = Path(__file__).resolve().parents[1] / "web" / "observatory" / "dist"
 app = FastAPI(title="Observatory Lab", version=VERSION, docs_url=None, redoc_url=None)

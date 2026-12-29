@@ -2,7 +2,7 @@
 
 [Observatory CI](https://github.com/shouchengzhuang-cmyk/Observatory/actions/workflows/ci.yml) · [联合门禁和复验](docs/release.md#开发分支持续集成)
 
-[0.3.0 联合版启动与回退](docs/release.md) · [系统架构](docs/architecture.md) · [性能数据](docs/benchmark.md) · [演示及答辩](docs/defense.md)
+[0.3.1 联合版启动与回退](docs/release.md) · [系统架构](docs/architecture.md) · [性能数据](docs/benchmark.md) · [演示及答辩](docs/defense.md)
 
 Mini-AI-Cloud 的 GPU 调度观察与实验工具。在控制面追踪一次实际调度，在实验室对同一组任务比较 Binpack、Spread 和 Fit。
 
