@@ -91,7 +91,7 @@ export default function Storm() {
     [past, position, track, events],
   )
   const observed = sample?.observation_ms ?? (useFrame ? undefined : run?.observation_ms)
-  const pausedWork = run?.status === 'paused' && sample && sample.inflight > 0
+  const paused = run?.status === 'paused' && !offline
   const target = sample?.replicas.find((r) => r.replica_id === focus) ?? sample?.replicas[0]
 
   const commandable = run?.status === 'running' && !offline && !busy
@@ -424,10 +424,17 @@ export default function Storm() {
             </div>
             {run ? (
               <>
-                {(pausedWork || observed != null) && (
+                {(paused || observed != null) && (
                   <div className="st-clock">
-                    {pausedWork && (
-                      <span role="status">已暂停发压，{sample.inflight} 个在途请求继续执行。</span>
+                    {paused && (
+                      <span role="status">
+                        已暂停发压
+                        {sample == null
+                          ? '，等待在途请求快照。'
+                          : sample.inflight === 0
+                            ? '，当前无在途请求。'
+                            : `，${sample.inflight} 个在途请求继续执行。`}
+                      </span>
                     )}
                     {observed != null && (
                       <small>

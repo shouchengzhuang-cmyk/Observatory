@@ -12,7 +12,7 @@ async function setup(page: Page) {
   const inputs: Config[] = [],
     actions: Action[] = [],
     runs: Snapshot[] = []
-  const state = { complete: false, fail: false, drop: false }
+  const state = { complete: false, fail: false, drop: false, unavailable: false }
   const presets = Array.from({ length: 10 }, (_, i) => {
     const id = String(i + 1).padStart(2, '0')
     const config: Config = {
@@ -226,7 +226,7 @@ async function setup(page: Page) {
         action.action === 'stop' ? 'stopped' : action.action === 'pause' ? 'paused' : 'running'
     }
     if (path.endsWith('/events')) {
-      if (state.drop) {
+      if (state.drop || state.unavailable) {
         state.drop = false
         return send({ detail: '归档暂不可用' }, 503)
       }
@@ -452,6 +452,22 @@ test('fixture · one workspace after A/B and PAI; archived release requires clea
   expect(errors).toEqual([])
 })
 
+test('fixture · interrupted polling cannot present old paused counts as current', async ({
+  page,
+}) => {
+  const { runs, state } = await setup(page)
+  await button(page, '启动演练').click()
+  await button(page, '暂停').click()
+  const live = page.locator('.st-clock [role=status]')
+  await expect(live).toContainText('4 个在途请求继续执行')
+  state.unavailable = true
+  await expect(page.locator('.st-status')).toContainText('同步中断')
+  await expect(live).toHaveCount(0)
+  runs[0].sample.inflight = 0
+  state.unavailable = false
+  await expect(live).toHaveText('已暂停发压，当前无在途请求。')
+})
+
 test('fixture · run clock, observed throughput and non-streaming latency', async ({ page }) => {
   const { runs } = await setup(page)
   await button(page, '启动演练').click()
@@ -466,6 +482,14 @@ test('fixture · run clock, observed throughput and non-streaming latency', asyn
   await expect(clock).toContainText('4 个在途请求继续执行')
   await expect(clock).toContainText('7.2 s')
   await expect(page.locator('.st-status')).toContainText('3.6 s')
+  runs[0].sample.inflight = 0
+  await expect(clock.getByRole('status')).toHaveText('已暂停发压，当前无在途请求。')
+  await expect(clock).toContainText('7.2 s')
+  await button(page, '继续').click()
+  await expect(page.locator('.st-status')).toContainText('运行中')
+  await expect(clock.getByRole('status')).toHaveCount(0)
+  await button(page, '暂停').click()
+  await expect(clock.getByRole('status')).toHaveText('已暂停发压，当前无在途请求。')
   await button(page, '停止').click()
   await expect(button(page, '回放')).toBeEnabled()
   await page.getByLabel('采样位置').press('Home')
