@@ -43,6 +43,7 @@ Set-Location Convergence
 ## 验证范围和回退
 
 - STORM 使用本机模拟响应、真实 Mini Gateway 代码和独立实验账本。PAI 的许可样本提供到达与资源信息，合成请求、延迟和故障均由本机实验产生。独立 AIPerf CLI 存在严重依赖风险，不随包安装。详见[安全复核](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/blob/v0.8.0/docs/storm-supply-chain.md)。
+- 原生模拟器按[计划节拍](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/blob/v0.8.0/docs/storm.md)生成输出。比较 03 和 07 时，请先完成依赖安装与构建，再依次运行实验。并行负载会影响排队、超时和策略对比。回放保留各次实验的实际读数。
 - 设备历史仅显示已落盘且有权查看的记录。没有采集时不填图。厂商与登录替身用于浏览器测试，硬件状态 `REAL_HW_NOT_RUN`，最高 L2。没有验证硬件性能、物理多机或生产可靠性。
 - 真实 CPU 由本机模型进程输出，Fake 调度资源与真实设备分开标识。未完成的请求超过停机窗口后可能被取消。[原始实验数据](https://github.com/shouchengzhuang-cmyk/Mini-AI-Cloud/blob/v0.8.0/docs/storm-validation.md) 和仓库内早期录像保留各自的提交与测试范围。当前版本以 Release 附件清单为准。
 - 本版不引入业务库迁移。导出需保留的实验，停止相应入口，确认端口已释放，切回独立的 Mini 0.7.1 与 Observatory 0.3.1，不共用新归档目录。停止保留历史。仅在确认不再需要已结束的演练后使用 `.\STORM.cmd clean`。

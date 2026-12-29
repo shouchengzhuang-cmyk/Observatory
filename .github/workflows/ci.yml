@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           repository: shouchengzhuang-cmyk/Mini-AI-Cloud
-          ref: a6cf59b79df453b30fd768d8f7d6f65916d2ade1
+          ref: a3c517032012dab598c6dc4185a6da867250b7cc
           path: Convergence-Mini
           persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
@@ -86,12 +86,12 @@ jobs:
       - name: Verify bounded shutdown during unfinished uploads
         working-directory: Convergence
         run: uv run --locked python -B scripts/check_shutdown.py
-      - name: STORM ownership, process shutdown and TCP reset regression
+      - name: STORM pacing, ownership, process shutdown and TCP reset regression
         working-directory: Convergence-Mini
         timeout-minutes: 5
         shell: pwsh
         run: |
-          uv run --locked pytest -q tests/unit/test_storm_cli.py tests/unit/test_storm_lifecycle.py tests/unit/test_storm_network.py::test_reset_during_shutdown_cannot_strand_native_proxy
+          uv run --locked pytest -q tests/unit/test_storm_cli.py tests/unit/test_storm_sim.py tests/unit/test_storm_lifecycle.py tests/unit/test_storm_network.py::test_reset_during_shutdown_cannot_strand_native_proxy
           if ($LASTEXITCODE) { throw 'STORM Windows lifecycle tests failed' }
           uv run --locked python -I -B scripts/storm_reset_probe.py
           if ($LASTEXITCODE) { throw 'STORM loopback reset probe failed' }
