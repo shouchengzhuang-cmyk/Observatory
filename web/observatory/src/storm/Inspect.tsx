@@ -52,7 +52,8 @@ function Evidence({ entry }: { entry: Entry }) {
     ? d.candidates.filter((c) => c && typeof c.replica_id === 'string')
     : []
   const keys: Record<string, string> = {
-    queue_ms: '排队',
+    queue_ms: '入口排队',
+    engine_queue_ms: '引擎排队',
     ttft_ms: '首 Token',
     tpot_ms: 'TPOT',
     e2e_ms: '端到端',
@@ -70,7 +71,9 @@ function Evidence({ entry }: { entry: Entry }) {
       {typeof d.trace_id === 'string' && <p>Trace · {d.trace_id}</p>}
       {typeof d.reason === 'string' && <p>{d.reason}</p>}
       {Object.entries(keys)
-        .filter(([key]) => Object.hasOwn(d, key))
+        .filter(([key]) =>
+          key === 'engine_queue_ms' ? typeof d[key] === 'number' : Object.hasOwn(d, key),
+        )
         .map(([key, label]) => (
           <div key={key} className="st-line">
             <small>{label}</small>
@@ -318,12 +321,15 @@ export function Compare({ runs, initial }: { runs: Summary[]; initial?: [string,
     ['SLA 达标 %', (r) => r.metrics.sla_rate * 100],
     ['错误 %', (r) => r.metrics.error_rate * 100],
     ['超时 %', (r) => r.metrics.timeout_rate * 100],
-    ['排队 P95 ms', (r) => r.metrics.queue_ms.p95],
+    ['入口排队 P95 ms', (r) => r.metrics.queue_ms.p95],
     ['端到端 P95 ms', (r) => r.metrics.e2e_ms.p95],
     ['首 Token P95 ms', (r) => r.metrics.ttft_ms.p95],
     ['TPOT P95 ms', (r) => r.metrics.tpot_ms.p95],
     ['ITL P95 ms', (r) => r.metrics.itl_ms.p95],
   ]
+  if (data && [data.left, data.right].some((r) => r.metrics.engine_queue_ms?.p95 != null)) {
+    metrics.push(['引擎排队 P95 ms', (r) => r.metrics.engine_queue_ms?.p95 ?? null])
+  }
   return (
     <>
       <div className="st-fields">{selectors}</div>
@@ -375,6 +381,10 @@ export function Compare({ runs, initial }: { runs: Summary[]; initial?: [string,
               })}
             </tbody>
           </table>
+          <p>
+            入口排队包含失败请求，其他延迟分位数仅统计成功请求。端到端含入口排队，首 Token
+            从网关发起请求计至首个非空文本。
+          </p>
           <p>百分比差异以百分点表示。缺测保留为 —。</p>
         </>
       )}

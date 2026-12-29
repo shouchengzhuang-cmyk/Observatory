@@ -83,6 +83,8 @@ export default function Storm() {
     () => (past ? events.filter((e) => e.seq <= track[position].seq) : events),
     [past, position, track, events],
   )
+  const observed = sample?.observation_ms ?? (past ? undefined : run?.observation_ms)
+  const pausedWork = run?.status === 'paused' && sample && sample.inflight > 0
   const target = sample?.replicas.find((r) => r.replica_id === focus) ?? sample?.replicas[0]
 
   const commandable = run?.status === 'running' && !offline && !busy
@@ -121,11 +123,23 @@ export default function Storm() {
       policy,
       status,
       elapsed_ms,
+      observation_ms,
       load_hash,
       metrics,
     } = s
     history((list) => [
-      { run_id, experiment_id, created_at, preset, policy, status, elapsed_ms, load_hash, metrics },
+      {
+        run_id,
+        experiment_id,
+        created_at,
+        preset,
+        policy,
+        status,
+        elapsed_ms,
+        observation_ms,
+        load_hash,
+        metrics,
+      },
       ...list.filter((x) => x.run_id !== run_id),
     ])
   }
@@ -400,7 +414,21 @@ export default function Storm() {
               </div>
             </div>
             {run ? (
-              <MetricsStrip sample={sample} stream={draft.stream} />
+              <>
+                {(pausedWork || observed != null) && (
+                  <div className="st-clock">
+                    {pausedWork && (
+                      <span role="status">已暂停发压，{sample.inflight} 个在途请求继续执行。</span>
+                    )}
+                    {observed != null && (
+                      <small>
+                        速率按含暂停的观察时长 {seconds(observed)} 计算 · 时间轴仅计运行时间
+                      </small>
+                    )}
+                  </div>
+                )}
+                <MetricsStrip sample={sample} stream={draft.stream} />
+              </>
             ) : (
               <PlanStats config={draft} />
             )}
@@ -467,6 +495,7 @@ export default function Storm() {
                 )}
                 {run ? (
                   <Charts
+                    stream={draft.stream}
                     track={track}
                     events={events}
                     index={position}

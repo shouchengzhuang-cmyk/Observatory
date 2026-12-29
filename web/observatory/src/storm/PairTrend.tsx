@@ -37,8 +37,10 @@ export function PairTrend({ left, right }: { left: string; right: string }) {
   if (!sets) return <p>正在读取两组样本…</p>
   if (!sets.length || sets.some((s) => !s.length)) return <p>缺少完整采样，仅展示汇总。</p>
   const value = (s: Sample) => (metric === '吞吐 req/s' ? s.metrics.rps : s.metrics.e2e_ms.p95)
-  const end = Math.max(...sets.map((s) => s.at(-1)!.elapsed_ms), 1)
+  const end = Math.max(...sets.map((s) => s.at(-1)!.elapsed_ms))
+  if (!end) return <p>没有可对齐的时间跨度，仅展示汇总。</p>
   const max = sets.flat().reduce((v, s) => Math.max(v, value(s) ?? 0), 0)
+  const measured = sets.some((rows) => rows.some((s) => value(s) != null))
   const x = (s: Sample) => (s.elapsed_ms / end) * 600
   const y = (n: number) => 69 - (n / (max || 1)) * 60
   const path = (samples: Sample[]) => {
@@ -102,7 +104,10 @@ export function PairTrend({ left, right }: { left: string; right: string }) {
       </svg>
       <div className="st-line">
         <small>0 s</small>
-        <small>起点对齐 · 累计值 · 纵轴 0–{fmt(max, 2)}</small>
+        <small>
+          起点对齐 · 累计值 ·{' '}
+          {!measured ? '暂无读数' : max > 0 ? '纵轴 0–' + fmt(max, 3) : '全为 0'}
+        </small>
         <small>{seconds(end)}</small>
       </div>
     </section>

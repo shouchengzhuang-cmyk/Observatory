@@ -55,6 +55,7 @@ export type Metrics = {
   itl_ms: Q
   e2e_ms: Q
   queue_ms: Q
+  engine_queue_ms?: Q | null
 }
 export type Summary = {
   run_id: string
@@ -64,11 +65,13 @@ export type Summary = {
   policy: string
   status: string
   elapsed_ms: number
+  observation_ms?: number | null
   load_hash: string
   metrics: Metrics
 }
 export type Sample = {
   elapsed_ms: number
+  observation_ms?: number | null
   replicas: {
     replica_id: string
     worker_id: string
@@ -165,7 +168,7 @@ export const active = (s?: Summary) =>
   !!s && ['running', 'starting', 'paused', 'stopping'].includes(s.status)
 export const fmt = (n: number | null | undefined, d = 1) =>
   n == null || !Number.isFinite(n) ? '—' : Number(n.toFixed(d)).toString()
-export const seconds = (n: number) => fmt(n / 1000, 2) + ' s'
+export const seconds = (n: number) => (n > 0 && n < 5 ? fmt(n, 3) + ' ms' : fmt(n / 1000, 2) + ' s')
 export const label = (s: Summary) =>
   s.preset +
   ' · ' +

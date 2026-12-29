@@ -178,7 +178,8 @@ export function Topology({
           <div className="st-line">
             <small>槽位占用 · 最近 {windowRows.length} 条采样</small>
             <small>
-              {seconds(windowRows[0].sample.elapsed_ms)} —{' '}
+              {windowRows[0].sample.elapsed_ms !== windowRows.at(-1)!.sample.elapsed_ms &&
+                seconds(windowRows[0].sample.elapsed_ms) + ' — '}
               {seconds(windowRows.at(-1)!.sample.elapsed_ms)}
             </small>
           </div>
@@ -195,15 +196,17 @@ export function Topology({
                   <i
                     key={seq}
                     data-heat={
-                      at.faults.length || at.status !== 'ready'
-                        ? 'fault'
-                        : percent >= 100
-                          ? 'full'
-                          : percent > 50
-                            ? 'high'
-                            : percent
-                              ? 'low'
-                              : 'free'
+                      at.status !== 'ready'
+                        ? at.status
+                        : at.faults.length
+                          ? 'fault'
+                          : percent >= 100
+                            ? 'full'
+                            : percent > 50
+                              ? 'high'
+                              : percent
+                                ? 'low'
+                                : 'free'
                     }
                     title={
                       r.replica_id +
@@ -214,7 +217,10 @@ export function Topology({
                       '% · 排队 ' +
                       at.queued +
                       ' · ' +
-                      (states[at.status] ?? at.status)
+                      (states[at.status] ?? at.status) +
+                      (at.faults.length
+                        ? ' · ' + at.faults.map((f) => faultNames[f as Fault] ?? f).join(' / ')
+                        : '')
                     }
                   />
                 )
@@ -231,7 +237,13 @@ export function Topology({
         <i />
         满载
         <i />
-        故障 / 离线<span>{released && '回收已核验 · '}逻辑资源 · 非 GPU 实测</span>
+        故障
+        <i className="st-offline" />
+        离线
+        <i className="st-released" />
+        已回收
+        <i className="st-starting" />
+        启动中<span>{released && '回收已核验 · '}逻辑资源 · 非 GPU 实测</span>
       </div>
     </section>
   )
@@ -262,7 +274,7 @@ type Track = { seq: number; sample: Sample }
 const lines = {
   rps: '吞吐 req/s',
   tokens: 'Token/s',
-  queue: '排队 P95',
+  queue: '入口排队 P95',
   ttft: '首 Token P95',
   latency: '端到端 P95',
 }
@@ -363,14 +375,23 @@ function Graph({
         )}
       </svg>
       <small>
-        {fmt(max)}
-        <br />0
+        {max > 0 ? (
+          <>
+            {fmt(max, 3)}
+            <br />0
+          </>
+        ) : points.length ? (
+          '全为 0'
+        ) : (
+          '缺测'
+        )}
       </small>
     </div>
   )
 }
 
 export function Charts({
+  stream,
   track,
   events,
   index,
@@ -381,11 +402,13 @@ export function Charts({
   events: Entry[]
   index: number
   seek: (n: number) => void
+  stream: boolean
   replay: boolean
 }) {
   const [pointer, hover] = useState<number>()
   const point = pointer ?? index
-  const [metric, choose] = useState<Metric>('latency')
+  const [selection, choose] = useState<Metric>('latency')
+  const metric = !stream && selection === 'ttft' ? 'latency' : selection
   const [playing, play] = useState(false),
     [speed, rate] = useState(1)
   const markers = useMemo(
@@ -393,7 +416,7 @@ export function Charts({
     [events],
   )
   const last = track.length - 1
-  const end = Math.max(1, track[last]?.sample.elapsed_ms ?? 0, markers.at(-1)?.at_ms ?? 0)
+  const end = Math.max(0, track[last]?.sample.elapsed_ms ?? 0, markers.at(-1)?.at_ms ?? 0)
   useEffect(() => {
     if (!playing || !replay) return
     if (index >= last) {
@@ -431,17 +454,17 @@ export function Charts({
           {(Object.keys(lines) as Metric[])
             .filter((k) => k !== 'rps')
             .map((k) => (
-              <option value={k} key={k}>
+              <option value={k} key={k} disabled={k === 'ttft' && !stream}>
                 {lines[k]}
                 {k !== 'tokens' ? ' · ms' : ''}
               </option>
             ))}
         </select>
       </div>
-      {!track.length ? (
+      {!track.length || !end ? (
         <div className="st-empty">
           <Radio />
-          等待实际采样
+          {track.length ? '当前只有一个采样时刻' : '等待实际采样'}
           <br />
           运行后显示吞吐量、延迟与故障时间标记
         </div>

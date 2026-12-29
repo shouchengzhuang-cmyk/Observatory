@@ -243,7 +243,7 @@ async function setup(page: Page) {
   })
   await page.goto(origin + '/storm')
   await expect(page.getByLabel('实验预设').locator('option')).toHaveCount(10)
-  return { state, inputs, actions, runs, token, errors }
+  return { state, inputs, actions, runs, token, errors, events }
 }
 
 test('fixture · controls, trace, recovery, exact replay, export and viewport checks', async ({
@@ -450,4 +450,76 @@ test('fixture · one workspace after A/B and PAI; archived release requires clea
     await expect(page.getByLabel('筛选事件')).toHaveValue('')
   }
   expect(errors).toEqual([])
+})
+
+test('fixture · run clock, observed throughput and non-streaming latency', async ({ page }) => {
+  const { runs } = await setup(page)
+  await button(page, '启动演练').click()
+  await expect(button(page, '暂停')).toBeEnabled()
+  const trend = page.getByLabel('趋势指标')
+  await trend.selectOption('ttft')
+  const clock = page.locator('.st-clock')
+  await expect(clock).toHaveCount(0)
+  runs[0].sample.observation_ms = 7200
+  runs[0].observation_ms = 7200
+  await button(page, '暂停').click()
+  await expect(clock).toContainText('4 个在途请求继续执行')
+  await expect(clock).toContainText('7.2 s')
+  await expect(page.locator('.st-status')).toContainText('3.6 s')
+  await button(page, '停止').click()
+  await expect(button(page, '回放')).toBeEnabled()
+  await page.getByLabel('采样位置').press('Home')
+  await expect(page.locator('.st-status')).toContainText('历史回放')
+  await expect(clock).toHaveCount(0)
+  await button(page, '返回结果').click()
+  await page.getByLabel('传输方式').selectOption('false')
+  await button(page, '启动演练').click()
+  await expect(trend).toHaveValue('latency')
+  await expect(trend.locator('option[value="ttft"]')).toBeDisabled()
+})
+
+test('fixture · zero duration and distinct heat states', async ({ page }) => {
+  const { events, state } = await setup(page)
+  events.splice(1)
+  const sample = events[0].detail as Sample
+  const statuses = ['starting', 'offline', 'released', 'fault']
+  statuses.forEach((status, i) => {
+    sample.replicas[i].status = status
+  })
+  state.complete = true
+  await button(page, '启动演练').click()
+  await expect(page.locator('.st-curves')).toContainText('当前只有一个采样时刻')
+  await expect(page.locator('.st-axis')).toHaveCount(0)
+  await button(page, '热力图').click()
+  await expect(page.locator('.st-heat')).not.toContainText('0 s — 0 s')
+  for (const [i, status] of statuses.entries()) {
+    await expect(page.locator('.st-band').nth(i).locator('i')).toHaveAttribute('data-heat', status)
+  }
+})
+
+test('fixture · engine queue requires a measured value and two readings for a delta', async ({
+  page,
+}) => {
+  const { runs, events, state } = await setup(page)
+  Object.assign(events.at(-1)!.detail, { queue_ms: 10, engine_queue_ms: 0 })
+  Object.assign(events.at(-3)!.detail, { queue_ms: 5, engine_queue_ms: null })
+  state.complete = true
+  await page.getByLabel('实验预设').selectOption('07')
+  await button(page, '顺序运行 A/B').click()
+  await expect(page.getByRole('dialog')).toContainText('负载摘要一致')
+  const row = page.locator('tr').filter({ hasText: '引擎排队 P95 ms' })
+  await expect(row).toHaveCount(0)
+  await button(page, '关闭').click()
+  await page.locator('.st-list button').first().click()
+  const evidence = page.locator('.st-evidence')
+  await expect(evidence).toContainText('入口排队10 ms')
+  await expect(evidence).toContainText('引擎排队0 ms')
+  await page.locator('.st-list button').nth(1).click()
+  await expect(evidence).toContainText('入口排队5 ms')
+  await expect(evidence).not.toContainText('引擎排队')
+  runs[0].metrics.engine_queue_ms = { p50: 0, p95: 0, p99: 0 }
+  await button(page, '对照').click()
+  await expect(row).toContainText('引擎排队 P95 ms')
+  await expect(row.locator('progress')).toHaveCount(1)
+  await expect(row.locator('td').last()).toHaveText('—')
 })
