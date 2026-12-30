@@ -62,7 +62,10 @@ def _verify_review(row: Row, policy: str, version: int, demo: bool) -> None:
     if not all((kind, policy, version) in steps for kind in ("preview", "shadow")):
         raise OrbitError("REVIEW", "请先核对同一版本的变更预演与影子结果", 409)
     if demo and not any(
-        a["kind"] == "replay" and a["data"]["version"] == version for a in row["actions"]
+        a["kind"] == "replay"
+        and a["data"]["version"] == version
+        and not a["data"].get("clock_retries")
+        for a in row["actions"]
     ):
         raise OrbitError("BASELINE", "请先在当前版本记录相同工作负载的基线", 409)
 
@@ -168,12 +171,19 @@ def compare_runtime(row: Row, result: Row, run: Row) -> Row:
     phase = next((r for r in result["results"] if r["policy"] == "mini-" + run["policy"]), None)
     target = {j["queue_order"]: j for j in phase["jobs"]} if phase else {}
     matches = sum(target.get(p["id"], {}).get("nodes") == [p["worker"]] for p in run["placements"])
-    previous = next((a["data"] for a in row["actions"] if a["kind"] == "replay"), None)
-    if previous and previous["workload_digest"] != run["workload_digest"]:
+    replays = [a["data"] for a in row["actions"] if a["kind"] == "replay"]
+    if replays and replays[0]["workload_digest"] != run["workload_digest"]:
         raise OrbitError("LOAD_MISMATCH", "实际负载与基线不同，不做前后归因", 409)
+    if run.get("clock_retries"):
+        return {
+            "match_rate": None,
+            "mean_wait_delta": None,
+            "regressed": None,
+            "simulation_gap": {},
+            "notes": ["本批次遇到时钟回拨，仅保留原始记录。请在时间稳定后重新测量。"],
+        }
+    previous = next((r for r in replays if not r.get("clock_retries")), None)
     notes = ["实测从放开队列到启动，包含控制面事务与模拟执行开销。"]
-    if run.get("clock_retries") or (previous and previous.get("clock_retries")):
-        notes.append("基线或本次复验遇到时钟回拨，等待结算影响了耗时，请重做实验再判断性能。")
     delta = None
     regressed = False
     if previous:

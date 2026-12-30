@@ -11,7 +11,7 @@ import pytest
 
 from observatory import orbit_process
 from observatory.orbit_api import Trial
-from observatory.orbit_control import compare_runtime, review, rollback
+from observatory.orbit_control import _verify_review, compare_runtime, review, rollback
 from observatory.orbit_process import Connected, Lab, OrbitError, Row, digest, parse
 from observatory.orbit_store import V2_RESULT, V3, Experiments, _validated_result, now, save
 
@@ -370,8 +370,27 @@ def test_runtime_delta_requires_identical_workload_and_maps_jobs_by_queue_order(
     assert not any("时钟回拨" in note for note in result["notes"])
     retry = compare_runtime(row, simulation, current | {"clock_retries": 1})
     assert any("时钟回拨" in note for note in retry["notes"])
+    assert retry["mean_wait_delta"] is None and retry["regressed"] is None
+    assert retry["match_rate"] is None and not retry["simulation_gap"]
     baseline["clock_retries"] = 1
-    assert any("时钟回拨" in note for note in compare_runtime(row, simulation, current)["notes"])
+    assert compare_runtime(row, simulation, current)["mean_wait_delta"] is None
+    row["actions"].append({"kind": "replay", "data": current})
+    assert compare_runtime(row, simulation, current)["mean_wait_delta"] == 0
     with pytest.raises(OrbitError) as error:
         compare_runtime(row, simulation, current | {"workload_digest": digest(2)})
     assert error.value.code == "LOAD_MISMATCH"
+
+
+def test_clock_affected_replay_is_not_an_approval_baseline() -> None:
+    row = {
+        "actions": [
+            {"kind": "preview", "data": {"candidate": "binpack", "version": 0}},
+            {"kind": "shadow", "data": {"candidate": "binpack", "version": 0}},
+            {"kind": "replay", "data": {"version": 0, "clock_retries": 1}},
+        ]
+    }
+    with pytest.raises(OrbitError) as error:
+        _verify_review(row, "binpack", 0, True)
+    assert error.value.code == "BASELINE"
+    row["actions"].append({"kind": "replay", "data": {"version": 0, "clock_retries": 0}})
+    _verify_review(row, "binpack", 0, True)

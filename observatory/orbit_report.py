@@ -108,6 +108,9 @@ def report(row: Row, snapshot: Row | None) -> str:
             for note in (data.get("comparison") or {}).get("notes", []):
                 lines.append("  - " + _text(note))
         elif kind == "fault":
+            if any(data[phase].get("clock_retries") for phase in ("impaired", "recovered")):
+                lines.append(f"{prefix} · 故障快照 `{data['id']}`，时钟回拨，本次不比较耗时。")
+                continue
             lines.append(
                 f"{prefix} · FAKE_RUNTIME · 故障快照 `{data['id']}`，"
                 f"离线期间和恢复后平均等待分别为 {data['impaired']['metrics']['mean_wait']:.3f} s "

@@ -270,6 +270,7 @@ export type Shadow = {
 }
 export type Replay = {
   evidence_kind: 'FAKE_RUNTIME'
+  clock_retries?: number
   policy: string
   version: number
   workload_digest: string
@@ -286,7 +287,7 @@ export type Replay = {
   comparison: {
     match_rate: number | null
     mean_wait_delta: number | null
-    regressed: boolean
+    regressed: boolean | null
     notes: string[]
   } | null
 }

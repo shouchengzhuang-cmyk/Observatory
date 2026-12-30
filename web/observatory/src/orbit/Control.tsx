@@ -289,7 +289,7 @@ function Runtime({ runs, trial, seed }: { runs: Replay[]; trial: Experiment; see
       </div>
       <p>
         仿真用估计时长。复验由 Mini
-        实际调度，设备和执行耗时由隔离运行时模拟。两者的差值包含调度开销与时间模型偏差。首次重放作为基线，后续测量保留独立记录。
+        实际调度，设备和执行耗时由隔离运行时模拟。两者的差值包含调度开销与时间模型偏差。首次有效重放作为基线，后续测量保留独立记录。
       </p>
       <details>
         <summary>逐任务核对落点与等待</summary>
@@ -370,6 +370,13 @@ function FaultComparison({ run, source }: { run: Experiment; source?: Capture })
   const fault = source ?? (action?.kind === 'fault' ? action.data : undefined)
   if (!fault?.impaired || !fault.recovered) return null
   const { impaired, recovered } = fault
+  if (impaired.clock_retries || recovered.clock_retries) {
+    return (
+      <p role="alert" className="orb-coral">
+        故障演练遇到时钟回拨，本次不比较耗时。请在时间稳定后重新演练。
+      </p>
+    )
+  }
   if (
     impaired.workload_digest !== recovered.workload_digest ||
     impaired.version !== recovered.version
@@ -384,7 +391,10 @@ function FaultComparison({ run, source }: { run: Experiment; source?: Capture })
     .slice(0, index < 0 ? run.actions.length : index)
     .flatMap((a) => (a.kind === 'replay' ? [a.data] : []))
     .findLast(
-      (r) => r.version === impaired.version && r.workload_digest === impaired.workload_digest,
+      (r) =>
+        !r.clock_retries &&
+        r.version === impaired.version &&
+        r.workload_digest === impaired.workload_digest,
     )
   return (
     <div className="orb-block">
@@ -476,7 +486,8 @@ export default function Control({
   const target = miniPolicy(selected.policy)
   const exact = selected.mapping_fidelity === 'exact_mini_batch'
   const version = capture?.snapshot.policy?.version
-  const replays = run.actions.flatMap((a) => (a.kind === 'replay' ? [a.data] : []))
+  const attempts = run.actions.flatMap((a) => (a.kind === 'replay' ? [a.data] : []))
+  const replays = attempts.filter((r) => !r.clock_retries)
   const preview = run.actions
     .flatMap((a) => (a.kind === 'preview' && a.data.candidate === target ? [a.data] : []))
     .at(-1)
@@ -683,6 +694,12 @@ export default function Control({
         )}
       </div>
       {shadow && !last && <ShadowDiff shadow={shadow} />}
+      {attempts.length > replays.length && (
+        <p role="alert" className="orb-coral">
+          时钟回拨影响了 {attempts.length - replays.length} 次重放。原始数据保留在操作记录中，
+          已从基线和性能比较中排除。请核对有效批次，必要时重新测量。
+        </p>
+      )}
       {latestFault && <FaultComparison run={run} source={faultSample} />}
       {recorded && (
         <Runtime key={replays.length} runs={replays} trial={run} seed={run.request.seeds[0]} />
