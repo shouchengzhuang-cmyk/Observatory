@@ -1,5 +1,7 @@
 # Observatory
 
+[教学模式与源码导读](docs/lucid.md) · 查看同一时刻的连续事件，区分仿真、只读影子和隔离复验。
+
 ## ORBIT 调度研究 · 0.5.0
 
 从 [联合发行页](https://github.com/shouchengzhuang-cmyk/Observatory/releases/tag/v0.5.0) 获取实验包。解压到新目录，Windows 运行 `.\ORBIT.cmd demo`，Linux / WSL 运行 `bash orbit.sh demo`。工作台连接隔离 Mini 0.9.0 和 GPU Scheduler Lab 0.5.0，采集快照并生成第一组策略对比。策略变更需要人工批准。使用 `status` 检查，`stop` 停止。

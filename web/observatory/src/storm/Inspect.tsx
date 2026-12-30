@@ -1,4 +1,5 @@
 import AtlasChart, { type Jump } from './AtlasChart'
+import Teach from '../learn/Teach'
 import { PairTrend } from './PairTrend'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ListFilter, Search, X } from 'lucide-react'
@@ -218,6 +219,17 @@ export function Timeline({
             </button>
           )}
           <Evidence entry={selected} />
+          {run && !active(run) && (
+            <Teach
+              key={selected.seq}
+              label="讲解此事件"
+              source={() => ({
+                mode: 'storm',
+                events: JSON.parse(safeJson(rows.slice().reverse())),
+                seq: selected.seq,
+              })}
+            />
+          )}
         </article>
       )}
       <div className="st-list">

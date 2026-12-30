@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Teach from '../learn/Teach'
 import {
   Activity,
   ArrowRight,
@@ -721,6 +722,10 @@ export default function Control({
               <summary>
                 {stamp(a.created_at)} · {actionName[a.kind] ?? a.kind}
               </summary>
+              <Teach
+                label="讲解操作"
+                source={{ mode: 'control', actions: run.actions, id: run.id, index: run.actions.length - 1 - i }}
+              />
               <pre>{JSON.stringify(a.data, null, 2)}</pre>
             </details>
           ))}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import Teach from '../learn/Teach'
 import {
   ChevronLeft,
   ChevronRight,
@@ -7,27 +8,9 @@ import {
   GitCompareArrows,
   Server,
 } from 'lucide-react'
-import { fmt, label, numeric, pct, type Experiment, type Job, type Result } from './model'
+import { eventName, fmt, label, numeric, pct, type Experiment, type Job, type Result } from './model'
 import { Change, Pager } from './Shared'
 
-const eventNames: Record<string, string> = {
-  JOB_ARRIVAL: '任务到达',
-  JOB_START: '开始执行',
-  JOB_COMPLETE: '任务完成',
-  JOB_PREEMPT: '抢占',
-  JOB_CHECKPOINT_COMPLETE: '检查点完成',
-  JOB_RESTART: '重新启动',
-  JOB_RESUME: '恢复执行',
-  NODE_FAIL: '节点故障',
-  NODE_RECOVER: '节点恢复',
-  NODE_JOIN: '节点加入',
-  NODE_DRAIN: '节点排空',
-  ELASTIC_SCALE_UP: '弹性扩容',
-  ELASTIC_SCALE_DOWN: '弹性缩容',
-  CAPACITY_REVOKE: '容量撤回',
-  CAPACITY_RETURN: '容量恢复',
-}
-const eventName = (value: string) => (Object.hasOwn(eventNames, value) ? eventNames[value] : value)
 const rowSize = 10
 const slots = (a: number, b: number, end: number) => ({
   left: pct(a / end),
@@ -110,12 +93,16 @@ function Resources({
 }
 
 function Explain({
+  current,
+  experiment,
   selected,
   events,
   peers,
   baseline,
   chooseTime,
 }: {
+  current: Result
+  experiment: string
   selected: Job
   events: Result['trace']
   peers: Result[]
@@ -134,11 +121,11 @@ function Explain({
           租户 {selected.tenant} · 需求 {selected.gpu_count} 卡 · 到达 {fmt(selected.arrival)} s
         </small>
       </div>
-      {selected.score?.length ? (
+      {selected.score?.length && ['mini-binpack', 'mini-spread'].includes(current.policy) ? (
         <p>
           在合格节点中按评分元组升序选择 · {selected.score.map((n) => fmt(n, 5)).join(' / ')}。
-          {selected.reason?.includes('mini-binpack')
-            ? '紧凑优先使用放置后主导资源占比高的节点。'
+          {current.policy === 'mini-binpack'
+            ? '紧凑先比较稀缺卡惩罚，再优先使用放置后主导资源占比高的节点。'
             : '分散优先使用放置后主导资源占比低的节点。'}
         </p>
       ) : (
@@ -204,6 +191,10 @@ function Explain({
                 <code> · {event.gpu_device_ids.join(', ')}</code>
               ) : null}
               {event.reason && <p>{event.reason}</p>}
+              <Teach
+                label="讲解此事件"
+                source={{ mode: 'orbit', run: current, id: experiment, index: current.trace.indexOf(event) }}
+              />
               {event.rejected &&
                 Object.entries(event.rejected).map(([node, why]) => (
                   <p key={node} className="orb-warn">
@@ -417,6 +408,10 @@ export default function Timeline({ current, run }: { current: Result; run: Exper
                 </button>
                 <span>
                   {eventName(event.event)} · {event.nodes.join(' / ')} {event.reason}
+                  <Teach
+                    label="讲解此事件"
+                    source={{ mode: 'orbit', run: current, id: run.id, index: current.trace.indexOf(event) }}
+                  />
                 </span>
               </div>
             ))}
@@ -426,6 +421,8 @@ export default function Timeline({ current, run }: { current: Result; run: Exper
       {selected && (
         <Explain
           key={selected.id}
+          current={current}
+          experiment={run.id}
           selected={selected}
           peers={peers}
           baseline={byId.get(selected.id)}

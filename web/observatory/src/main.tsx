@@ -27,6 +27,7 @@ import type { Run, Scenario, Policy, Summary } from './types'
 import { Workspace } from './Views'
 import Editor from './Editor'
 import Live from './Live'
+import Teach from './learn/Teach'
 import { api as orbitApi, type Status } from './orbit/model'
 import './style.css'
 
@@ -244,6 +245,7 @@ function App() {
     return () => window.removeEventListener('keydown', keys)
   }, [])
   const handleKeys = useEffectEvent((e: KeyboardEvent) => {
+    if (document.querySelector('dialog.lc-dialog[open]')) return
     if (!modal && !live && !busy && run && (e.ctrlKey || e.metaKey) && e.key === 'k') {
       e.preventDefault()
       show('research')
@@ -633,6 +635,14 @@ function App() {
             </>
           ) : (
             <>
+              {run && pair.every(p => run.results[p].trace_available && run.results[p].events.length) ? (
+                <Teach className="primary" source={{ mode: 'lab', run, pair, time: t, job }} />
+              ) : (
+                <>
+                  <Teach className="primary" />
+                  <p>当前没有完整的双侧轨迹，教学模式将打开离线样本。</p>
+                </>
+              )}
               <p>
                 选择预设或编辑任务。左右使用完全相同的输入。点击策略名称可切换
                 Fit。打开时自动循环演绎
@@ -658,9 +668,14 @@ function App() {
 }
 const Storm = lazy(() => import('./storm/Storm'))
 const Orbit = lazy(() => import('./orbit/Orbit'))
+const TeachingPage = lazy(() => import('./learn/Lesson').then(m => ({ default: m.TeachingPage })))
 const control = document.querySelector('meta[name="observatory-mode"][content="control"]')
 createRoot(document.getElementById('root')!).render(
-  !control && location.pathname === '/orbit' ? (
+  new URLSearchParams(location.search).get('learn') === '1' ? (
+    <Suspense fallback={<p role="status">正在打开教学模式…</p>}>
+      <TeachingPage />
+    </Suspense>
+  ) : !control && location.pathname === '/orbit' ? (
     <Suspense fallback={<p role="status">正在读取 ORBIT 工作台…</p>}>
       <Orbit />
     </Suspense>

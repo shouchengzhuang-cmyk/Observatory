@@ -1,4 +1,5 @@
 import { instant, useFeed, time, statusText, type Connected } from './LiveData'
+import Teach from './learn/Teach'
 import { Fresh, Empty } from './LivePanels'
 import { ShieldCheck } from 'lucide-react'
 type Attempt = {
@@ -18,7 +19,7 @@ type Attempt = {
   release_reason: string | null
   gpu_count: number | null
 }
-type Data = {
+export type Data = {
   status: string
   observed_at: string
   demo_check?: {
@@ -173,7 +174,7 @@ export function Recovery({
             </div>
           )}
           {data.attempts.length === 0 && <Empty>暂无执行记录</Empty>}
-          {data.attempts.map((a) => (
+          {data.attempts.map((a, index) => (
             <div
               key={a.execution_id}
               className="ot-attempt"
@@ -185,6 +186,13 @@ export function Recovery({
                 </b>{' '}
                 · {a.worker_id ?? '未记录节点'}
                 <code title={a.execution_id}>{a.execution_id.slice(0, 8)}</code>
+                {!feed.error && (
+                  <Teach
+                    className="ol-link"
+                    label="讲解本次执行"
+                    source={{ mode: 'recovery', data, index }}
+                  />
+                )}
               </div>
               <div className="ot-steps">
                 {(

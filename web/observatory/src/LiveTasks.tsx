@@ -1,4 +1,5 @@
 import { Recovery } from './LiveRecovery'
+import Teach from './learn/Teach'
 import { useState } from 'react'
 import {
   ArrowUpRight,
@@ -35,7 +36,7 @@ type Decision = {
   rejections: Record<string, number>
   latest_attempt_at: string | null
 }
-type Timeline = {
+export type Timeline = {
   task_id: string
   events: {
     sequence: number
@@ -137,7 +138,7 @@ type Snapshot = {
     runtime_type: string
   }
 }
-type Records = {
+export type Records = {
   storage?: 'process' | 'disabled' | 'host' | 'redis'
   task_id: string
   truncated: boolean
@@ -254,6 +255,13 @@ function Inspector({ session, refresh, id }: { id: string } & Connected) {
             {item.worker_id && '记录节点 ' + item.worker_id}{' '}
             {item.reason && explanation(item.reason)}
           </p>
+          {records && !feed.error && (
+            <Teach
+              key={item.id}
+              label="解读选机"
+              source={{ mode: 'decision', item, partial: records.truncated }}
+            />
+          )}
           {!snap || !q ? (
             <p className="ol-warning">没有决策时刻的候选快照。无法复原排名或当时的节点容量。</p>
           ) : (
@@ -566,7 +574,16 @@ export function TaskDetail({
         {events?.map((item) => (
           <li key={item.sequence}>
             <time title={dateTime(item.created_at)}>{time(item.created_at)}</time>
-            <span>{item.event_type}</span>
+            {timeline.error ? (
+              <span>{item.event_type}</span>
+            ) : (
+              <Teach
+                className="ol-link"
+                title="讲解此生命周期事件"
+                label={item.event_type}
+                source={{ mode: 'task', events, seq: item.sequence, runtime: runType(task.runtime_type) }}
+              />
+            )}
             <code title={item.execution_id ?? ''}>{item.execution_id?.slice(0, 8)}</code>
             <span>
               {item.from_status && statusText(item.from_status) + ' → '}
