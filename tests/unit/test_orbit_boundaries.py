@@ -37,6 +37,32 @@ def test_job_accounting_checks_times_nodes_and_tenant_counts() -> None:
             _check_accounting(trial | {"tenants": tenants})
 
 
+async def test_demo_clock_error_closes_private_process_without_replaying(
+    tmp_path: Path, monkeypatch
+) -> None:
+    module = tmp_path / "scripts"
+    module.mkdir()
+    (module / "__init__.py").touch()
+    (module / "orbit_demo.py").write_text(
+        'import sys\n'
+        'print(\'{"status":200,"data":{"ready":true}}\')\n'
+        'for line in sys.stdin:\n'
+        '    with open("calls", "a") as calls:\n'
+        '        calls.write("x")\n'
+        '    print(\'{"status":503,"error":"MINI_CLOCK"}\')\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(orbit_process, "python", lambda _: Path(sys.executable))
+    demo = orbit_process.Demo(tmp_path, tmp_path / "state")
+    try:
+        with pytest.raises(OrbitError) as error:
+            await demo.request("replay", {"expected_version": 0})
+        assert (error.value.status, error.value.code) == (503, "MINI_CLOCK")
+        assert demo.proc is None and (tmp_path / "calls").read_text() == "x"
+    finally:
+        await demo.close()
+
+
 async def test_lab_exits_mid_run_then_history_recovers(tmp_path: Path, monkeypatch) -> None:
     peer = tmp_path / "peer"
     module = peer / "gpu_scheduler_lab/orbit"

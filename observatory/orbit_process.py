@@ -274,6 +274,11 @@ class Demo:
                     "MINI_UNAVAILABLE", "演示控制面未连接，请检查安装并核对状态", 503
                 ) from exc
             if response.get("status") != 200:
+                if response.get("status") == 503 and response.get("error") == "MINI_CLOCK":
+                    await self.close()
+                    raise OrbitError(
+                        "MINI_CLOCK", "演示库时钟回拨，待系统时间稳定后重新连接并核对任务", 503
+                    )
                 if response.get("status") == 401:
                     # A fresh process issues a new short-lived key on the next request.
                     await self.close()

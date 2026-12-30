@@ -367,6 +367,11 @@ def test_runtime_delta_requires_identical_workload_and_maps_jobs_by_queue_order(
     result = compare_runtime(row, simulation, current)
     assert result["match_rate"] == 1 and result["regressed"]
     assert result["mean_wait_delta"] == pytest.approx(0.2)
+    assert not any("时钟回拨" in note for note in result["notes"])
+    retry = compare_runtime(row, simulation, current | {"clock_retries": 1})
+    assert any("时钟回拨" in note for note in retry["notes"])
+    baseline["clock_retries"] = 1
+    assert any("时钟回拨" in note for note in compare_runtime(row, simulation, current)["notes"])
     with pytest.raises(OrbitError) as error:
         compare_runtime(row, simulation, current | {"workload_digest": digest(2)})
     assert error.value.code == "LOAD_MISMATCH"

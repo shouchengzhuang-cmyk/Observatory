@@ -172,6 +172,8 @@ def compare_runtime(row: Row, result: Row, run: Row) -> Row:
     if previous and previous["workload_digest"] != run["workload_digest"]:
         raise OrbitError("LOAD_MISMATCH", "实际负载与基线不同，不做前后归因", 409)
     notes = ["实测从放开队列到启动，包含控制面事务与模拟执行开销。"]
+    if run.get("clock_retries") or (previous and previous.get("clock_retries")):
+        notes.append("基线或本次复验遇到时钟回拨，等待结算影响了耗时，请重做实验再判断性能。")
     delta = None
     regressed = False
     if previous:

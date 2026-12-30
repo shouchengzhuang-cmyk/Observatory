@@ -198,6 +198,7 @@ async def simulate(case: str) -> Row:
 
 
 def checked_run(run: Row, policy: str, version: int, workers: int = 3) -> Row:
+    require(not run.get("clock_retries"), "clock stepped backwards during replay, repeat benchmark")
     require(
         run["evidence_kind"] == "FAKE_RUNTIME"
         and run["version"] == version
