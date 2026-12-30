@@ -174,6 +174,34 @@ test('教学模式 · mobile samples preserve ORBIT policy, historical approval 
   await expect(page.locator('.lc-note')).toHaveText([/J4 共等 1 秒/, /J4 共等 0 秒/])
 })
 
+test('教学模式 · sample links follow same-tab navigation, buttons, history and reload', async ({
+  page,
+  context,
+}) => {
+  await context.setOffline(true)
+  for (const file of [pack, standalone]) {
+    await page.goto(file + '#control')
+    const counter = page.locator('.lc-counter')
+    await expect(counter).toHaveText('第 1 / 8 步')
+    await page.getByLabel('步骤游标').press('End')
+    await page.goto(file + '#mini')
+    await expect(counter).toHaveText('第 1 / 6 步')
+    await button(page, '播放').click()
+    await page.getByRole('button', { name: /审批与回滚/ }).click()
+    await expect(page).toHaveURL(file + '#control')
+    await expect(button(page, '播放')).toBeVisible()
+    await expect(counter).toHaveText('第 1 / 8 步')
+    await page.goBack()
+    await expect(counter).toHaveText('第 1 / 6 步')
+    await page.goForward()
+    await expect(counter).toHaveText('第 1 / 8 步')
+    await page.reload()
+    await expect(counter).toHaveText('第 1 / 8 步')
+    await page.goto(file + '#constructor')
+    await expect(page.locator('h1')).toHaveText('J1 到达')
+  }
+})
+
 // Serve only the built static workbench and the same captured API result used by the lessons.
 async function workbench(page: Page, summaryOnly = false) {
   const api: string[] = []
@@ -212,6 +240,10 @@ test('教学模式 · direct route mounts without executing the professional def
   await button(page, '下一步').click()
   await button(page, '源码与测试').click()
   await expect(page.getByRole('link', { name: '本地源码' })).toHaveCount(0)
+  await page.getByRole('button', { name: /审批与回滚/ }).click()
+  await expect(page).toHaveURL(base + '?learn=1#control')
+  await page.goto(base + '?learn=1#mini')
+  await expect(page.locator('h1')).toContainText('哪些节点能接')
   await button(page, '关闭教学').click()
   await expect(page.getByRole('link', { name: '打开专业工作台' })).toBeVisible()
   expect(api).toEqual([])
@@ -233,6 +265,9 @@ test('教学模式 · close keeps the professional lab selection and issues no n
   await dialog.getByRole('button', { name: '上一步' }).click()
   await page.keyboard.press('ArrowLeft')
   await expect(dialog.locator('h1')).toHaveText('首次分歧 · J2')
+  await dialog.getByRole('button', { name: /审批与回滚/ }).click()
+  await expect(dialog.locator('.lc-counter')).toHaveText('第 1 / 8 步')
+  await expect(page).toHaveURL(base)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(launch).toBeFocused()

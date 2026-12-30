@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -299,13 +307,20 @@ function Reasoning({
   )
 }
 
+function linkedSample(guides: Record<string, Guide>) {
+  const key = location.hash.slice(1)
+  return Object.hasOwn(guides, key) ? key : 'start'
+}
+
 function Player({
   source,
   offline = false,
+  standalone = false,
   close,
 }: {
   source?: Evidence
   offline?: boolean
+  standalone?: boolean
   close: () => void
 }) {
   const guides = useMemo<Record<string, Guide>>(() => {
@@ -313,11 +328,7 @@ function Player({
     return source ? { current: currentGuide(source), ...all } : all
   }, [source, offline])
   const [id, select] = useState(() =>
-    source
-      ? 'current'
-      : Object.hasOwn(guides, location.hash.slice(1))
-        ? location.hash.slice(1)
-        : 'start',
+    source ? 'current' : standalone ? linkedSample(guides) : 'start',
   )
   const [alternate, setAlternate] = useState(false)
   const guide = (alternate && guides[id].other) || guides[id]
@@ -339,6 +350,17 @@ function Player({
     setIndex(Math.max(0, guides[key].start ?? 0))
     resetScroll()
   }
+  // A dialog belongs to the professional screen. Only a dedicated lesson page owns its URL.
+  const followLink = useEffectEvent(() => {
+    const key = linkedSample(guides)
+    if (key !== id) choose(key)
+  })
+  useEffect(() => {
+    if (!standalone) return
+    const navigate = () => followLink()
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [standalone])
   function seek(i: number) {
     play(false)
     setIndex(Math.max(0, Math.min(last, i)))
@@ -419,7 +441,15 @@ function Player({
       <div className="lc-shell">
         <nav className="lc-nav" aria-label="教学案例">
           {Object.entries(guides).map(([k, row], i) => (
-            <button type="button" key={k} aria-pressed={id === k} onClick={() => choose(k)}>
+            <button
+              type="button"
+              key={k}
+              aria-pressed={id === k}
+              onClick={() => {
+                choose(k)
+                if (standalone) location.hash = k
+              }}
+            >
               <span>
                 {k === 'current' ? <LockKeyhole /> : String(i + (source ? 0 : 1)).padStart(2, '0')}
               </span>
@@ -525,7 +555,7 @@ function Player({
 export function TeachingPage({ offline = false }: { offline?: boolean }) {
   const [open, setOpen] = useState(true)
   return open ? (
-    <Player offline={offline} close={() => setOpen(false)} />
+    <Player offline={offline} standalone close={() => setOpen(false)} />
   ) : (
     <main className="lucid lc-exit">
       <h1>已关闭教学</h1>
