@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           repository: shouchengzhuang-cmyk/GPU-Scheduler-Lab
-          ref: a6fa04ba4d586b47fea27f36140db11540af8a3d
+          ref: 6cd82db940038c0bdf7ba91e7f64f5b905f9d2a9
           path: GPU-Scheduler-Lab
           persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
