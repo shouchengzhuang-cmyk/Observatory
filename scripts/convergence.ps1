@@ -1,6 +1,7 @@
 ﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet("Start", "Stop", "StopMini")][string]$Action,
+    [string]$Mini,
     [switch]$NoBrowser,
     [switch]$Cpu
 )
@@ -8,10 +9,25 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$mini = Join-Path (Split-Path -Parent $root) "Convergence-Mini"
+if ($Action -eq "Start") {
+    if (-not $Mini) {
+        $options = @(foreach ($name in @("Convergence-Mini", "Mini-AI-Cloud")) {
+            $candidate = Join-Path (Split-Path -Parent $root) $name
+            if (Test-Path -LiteralPath (Join-Path $candidate "scripts\observatory_demo.py") -PathType Leaf) {
+                $candidate
+            }
+        })
+        if ($options.Count -ne 1) { throw "Specify the Mini-AI-Cloud checkout with -Mini." }
+        $Mini = $options[0]
+    }
+    $Mini = (Resolve-Path -LiteralPath $Mini).Path
+    if (-not (Test-Path -LiteralPath (Join-Path $Mini "scripts\observatory_demo.py") -PathType Leaf)) {
+        throw "Missing Mini-AI-Cloud demo entry point."
+    }
+}
 $labPython = Join-Path $root ".venv\Scripts\python.exe"
 $miniPython = Join-Path $root "build\mini-cpu-venv\Scripts\python.exe"
-if (-not (Test-Path -LiteralPath $miniPython -PathType Leaf)) {
+if ($Action -eq "Start" -and -not (Test-Path -LiteralPath $miniPython -PathType Leaf)) {
     $miniPython = Join-Path $mini ".venv\Scripts\python.exe"
 }
 $dist = Join-Path $root "web\observatory\dist"
@@ -67,7 +83,7 @@ function Start-Mini {
         }
     }
     # Windows PowerShell Start-Process can leak an outer pwsh redirection pipe to Mini.
-    $childId = & $miniPython -I -S (Join-Path $PSScriptRoot "convergence_child.py") @demoArgs
+    $childId = & $miniPython -I -S (Join-Path $PSScriptRoot "convergence_child.py") $Mini @demoArgs
     if ($LASTEXITCODE -ne 0) { throw "Mini launch failed." }
     try {
         $process = Get-Process -Id ([int]$childId) -ErrorAction Stop

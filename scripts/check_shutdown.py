@@ -11,6 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MINI = ROOT.parent / "Convergence-Mini"
+if not (MINI / "scripts/observatory_demo.py").is_file():
+    MINI = ROOT.parent / "Mini-AI-Cloud"
 HOST = "127.0.0.1"
 
 
