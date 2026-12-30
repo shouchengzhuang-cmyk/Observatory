@@ -14,6 +14,7 @@ import {
   Layers,
   LoaderCircle,
   Network,
+  Orbit as OrbitIcon,
   RefreshCw,
   Save,
   SlidersHorizontal,
@@ -26,6 +27,7 @@ import type { Run, Scenario, Policy, Summary } from './types'
 import { Workspace } from './Views'
 import Editor from './Editor'
 import Live from './Live'
+import { api as orbitApi, type Status } from './orbit/model'
 import './style.css'
 
 type RecordItem = {
@@ -45,7 +47,11 @@ function item(run: Run, name: string): RecordItem {
     date: new Date().toISOString(),
     digest: run.input_digest,
     engine: run.engine,
-    stats: { binpack: binpack.summary, spread: spread.summary, fit: fit.summary },
+    stats: {
+      binpack: binpack.summary,
+      spread: spread.summary,
+      fit: fit.summary,
+    },
   }
 }
 function historyList(): RecordItem[] {
@@ -77,6 +83,21 @@ function download(r: Run, name: string) {
   a.download = 'Observatory-' + r.input_digest.slice(0, 10) + '.json'
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+function OrbitLink() {
+  const [enabled, show] = useState(false)
+  useEffect(() => {
+    const c = new AbortController()
+    void orbitApi<Status>('/status', undefined, c.signal)
+      .then((s) => show(s.mode === 'demo' || s.mode === 'connected'))
+      .catch(() => {}) // Standalone Observatory has no ORBIT routes.
+    return () => c.abort()
+  }, [])
+  return enabled ? (
+    <button className="navlink" onClick={() => location.assign('/orbit')}>
+      <OrbitIcon /> ORBIT 调度研究
+    </button>
+  ) : null
 }
 function App() {
   const [live, setLive] = useState(false)
@@ -322,6 +343,7 @@ function App() {
           <Network />
           控制平面
         </button>
+        <OrbitLink />
         <div className="spacer" />
         <span className="source">
           <i />
@@ -363,8 +385,8 @@ function App() {
         </label>
         {cluster && (
           <span className="config">
-            {cluster.worker_count} 节点 × {cluster.gpus_per_worker} GPU　/　{run.input.jobs.length}{' '}
-            任务
+            {cluster.worker_count} 节点 × {cluster.gpus_per_worker} GPU　/　
+            {run.input.jobs.length} 任务
           </span>
         )}
         <div className="spacer" />
@@ -626,7 +648,7 @@ function App() {
                 同一时刻完成先于到达，再按优先级、到达时间和编号择优。圆环代表所选任务，实线表示运行节点，虚线表示排队，进度条是执行时间占比。节点
                 N01 对应引擎编号 0，槽位只示意数量。
               </p>
-              <p>Observatory 0.4.0 · Mini AI Cloud · 本机离散事件仿真</p>
+              <p>Observatory 0.5.0 · Mini AI Cloud · 本机离散事件仿真</p>
             </>
           )}
         </dialog>
@@ -635,15 +657,24 @@ function App() {
   )
 }
 const Storm = lazy(() => import('./storm/Storm'))
+const Orbit = lazy(() => import('./orbit/Orbit'))
 const control = document.querySelector('meta[name="observatory-mode"][content="control"]')
 createRoot(document.getElementById('root')!).render(
-  !control && location.pathname === '/storm' ? (
-    <Suspense fallback={<p role="status">正在加载 STORM…</p>}><Storm /></Suspense>
+  !control && location.pathname === '/orbit' ? (
+    <Suspense fallback={<p role="status">正在读取 ORBIT 工作台…</p>}>
+      <Orbit />
+    </Suspense>
+  ) : !control && location.pathname === '/storm' ? (
+    <Suspense fallback={<p role="status">正在加载 STORM…</p>}>
+      <Storm />
+    </Suspense>
   ) : control ? (
     <Live
       onBack={() => {
         if (document.querySelector('meta[name="observatory-demo"]'))
-          location.assign(location.port === '18891' ? 'http://127.0.0.1:18892/' : 'http://127.0.0.1:8892/')
+          location.assign(
+            location.port === '18891' ? 'http://127.0.0.1:18892/' : 'http://127.0.0.1:8892/',
+          )
       }}
     />
   ) : (

@@ -1,6 +1,12 @@
-# Observatory · Convergence
+# Observatory
 
-## Observatory 0.4.0 × Mini AI Cloud 0.8.0
+## ORBIT 调度研究 · 0.5.0
+
+从 [联合发行页](https://github.com/shouchengzhuang-cmyk/Observatory/releases/tag/v0.5.0) 获取实验包。解压到新目录，Windows 运行 `.\ORBIT.cmd demo`，Linux / WSL 运行 `bash orbit.sh demo`。工作台连接隔离 Mini 0.9.0 和 GPU Scheduler Lab 0.5.0，采集快照并生成第一组策略对比。策略变更需要人工批准。使用 `status` 检查，`stop` 停止。
+
+[安装与恢复](docs/orbit.md) · [实验与答辩](docs/orbit-guide.md) · [架构和契约](docs/orbit-architecture.md)
+
+## STORM 与 O6 · 0.4.0 / Mini AI Cloud 0.8.0 起提供
 
 在同一屏上配置虚拟节点、注入故障、追踪单次请求、回放已记录的采样，再按相同负载比较策略。Mini 负责服务放置、Gateway 和租约。推理为本地仿真，PAI 样本提供作业需求与到达节奏。设备页可在启用采集器时回查已有设备采样。真实 GPU/NPU 未验证。
 

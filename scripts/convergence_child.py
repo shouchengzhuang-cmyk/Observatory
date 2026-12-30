@@ -12,8 +12,8 @@ if __name__ == "__main__":
         (logs / "mini.stderr.log").open("wb") as err,
     ):
         child = subprocess.Popen(
-            [sys.executable, "-m", "scripts.observatory_demo", *sys.argv[1:]],
-            cwd=root.parent / "Convergence-Mini",
+            [sys.executable, "-m", "scripts.observatory_demo", *sys.argv[2:]],
+            cwd=Path(sys.argv[1]),
             stdin=subprocess.DEVNULL,
             stdout=out,
             stderr=err,

@@ -1,7 +1,8 @@
-"""Loopback scheduling experiments. No control-plane app, credentials or DB."""
+"""Loopback scheduling experiments, optionally launched with the ORBIT workbench."""
 
 import hashlib
 import json
+import os
 import threading
 from pathlib import Path
 from typing import Literal, Self
@@ -27,7 +28,7 @@ from observatory.engine.simulator import (
     simulate,
 )
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 ENGINE = "mini-ai-cloud.simulator/obs-1"
 STATIC = Path(__file__).resolve().parents[1] / "web" / "observatory" / "dist"
 app = FastAPI(title="Observatory Lab", version=VERSION, docs_url=None, redoc_url=None)
@@ -135,10 +136,16 @@ async def validation_error(
 
 @app.middleware("http")
 async def protect(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    orbit = request.url.path.startswith("/orbit/v1/")
+    upload = request.url.path in {
+        "/orbit/v1/snapshots/import", "/orbit/v1/snapshots/storm", "/orbit/v1/snapshots/o6",
+    }
     if request.method == "POST":
         origin = request.headers.get("origin")
-        if origin and origin != f"{request.url.scheme}://{request.url.netloc}":
+        if (orbit or origin) and origin != f"{request.url.scheme}://{request.url.netloc}":
             return error(403, "ORIGIN", "仅接受本机同源请求")
+        if orbit and request.headers.get("x-orbit") != "1":
+            return error(403, "ORBIT_HEADER", "请从 ORBIT 工作台执行操作")
         if (
             request.headers.get("content-type", "").split(";")[0].strip().lower()
             != "application/json"
@@ -147,11 +154,11 @@ async def protect(request: Request, call_next: RequestResponseEndpoint) -> Respo
         length = request.headers.get("content-length", "")
         if (
             not length.isdecimal()
-            or len(length) > 6
-            or int(length) > 65536
+            or len(length) > 8
+            or int(length) > (8388608 if upload else 65536)
             or "transfer-encoding" in request.headers
         ):
-            return error(413, "SIZE", "实验请求需小于 64 KiB")
+            return error(413, "SIZE", "导入上限 8 MiB" if upload else "实验请求需小于 64 KiB")
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -222,6 +229,11 @@ def compare(data: Compare) -> Experiment | Response:
     finally:
         slots.release()
 
+
+if os.environ.get("OBSERVATORY_ORBIT") == "1":
+    from observatory.orbit_api import install
+
+    install(app, STATIC, VERSION)
 
 app.mount(
     "/", StaticFiles(directory=STATIC, html=True, check_dir=False), name="observatory"

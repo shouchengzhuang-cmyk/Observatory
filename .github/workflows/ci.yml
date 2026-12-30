@@ -40,6 +40,96 @@ jobs:
           npm run test:unit
           npm run build
 
+  orbit-joint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: Observatory
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: shouchengzhuang-cmyk/Mini-AI-Cloud
+          ref: 1462ef08cb27befb8f9d252c15fbb805ce10da0c
+          path: Mini-AI-Cloud
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: shouchengzhuang-cmyk/GPU-Scheduler-Lab
+          ref: c89c7089a278c355c21dc730ebd253899ac3f593
+          path: GPU-Scheduler-Lab
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          version: "0.12.5"
+          python-version: "3.12"
+          enable-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Install isolated peers and compile the workbench
+        run: |
+          uv sync --locked --directory Mini-AI-Cloud
+          uv sync --locked --directory GPU-Scheduler-Lab
+          uv sync --locked --directory Observatory
+          cd Observatory/web/observatory
+          npm ci
+          npm run build
+          npx --no-install playwright install --with-deps chromium
+      - name: Compare both placement policies and verify authenticated HTTP access
+        working-directory: Observatory
+        run: |
+          args=(--mini ../Mini-AI-Cloud --lab ../GPU-Scheduler-Lab)
+          py=../Mini-AI-Cloud/.venv/bin/python
+          "$py" -I -B scripts/orbit_differential.py "${args[@]}" --seed 42 --random-cases 4096
+          "$py" -I -B scripts/orbit_connected_check.py "${args[@]}"
+          .venv/bin/python -I -B scripts/orbit_benchmark.py "${args[@]}" --case policy-aba --output "$RUNNER_TEMP/check.json"
+      - name: Reopen O6 history and validate an archived STORM node failure
+        working-directory: Mini-AI-Cloud
+        run: |
+          .venv/bin/python -B ../Observatory/scripts/o6_history.py > "$RUNNER_TEMP/restart.json"
+          .venv/bin/python -B - <<'PY'
+          import json, os
+          from pathlib import Path
+          from scripts.storm_drill import verify
+
+          tmp = Path(os.environ["RUNNER_TEMP"])
+          runs = json.loads((tmp / "restart.json").read_bytes())
+          assert len(runs) == 2 and runs[0]["pid"] != runs[1]["pid"]
+          page, = [v for k, v in runs[1]["responses"].items() if k.endswith("history?limit=60")]
+          assert len(page["items"]) == 60
+          (tmp / "o6.json").write_text(json.dumps(page))
+          archive, = Path("docs/storm-evidence/precise/native").glob("04-*.zip")
+          report = verify(archive.read_bytes(), archive.stem.split("-")[-1])
+          (tmp / "storm.json").write_text(json.dumps(report))
+          PY
+      - name: Live browser, replay, degradation, rollback and recovery
+        working-directory: Observatory
+        run: |
+          export ORBIT_O6_FILE="$RUNNER_TEMP/o6.json"
+          export ORBIT_STORM_FILE="$RUNNER_TEMP/storm.json"
+          export ORBIT_LAB_FIXTURES="$GITHUB_WORKSPACE/GPU-Scheduler-Lab/tests/fixtures/mini_ai_cloud"
+          export ORBIT_URL=http://127.0.0.1:18896/orbit
+          bash orbit.sh start --no-browser --port 18896
+          trap 'bash orbit.sh stop' EXIT
+          (cd web/observatory && npx --no-install playwright test --config orbit --workers=1)
+          bash orbit.sh recover --no-browser
+          bash orbit.sh status
+      - name: Verify a new installation from the joint archive
+        working-directory: Observatory
+        run: |
+          .venv/bin/python -I -B scripts/orbit_package.py --mini ../Mini-AI-Cloud --lab ../GPU-Scheduler-Lab --output "$RUNNER_TEMP/kit.zip"
+          cd "$RUNNER_TEMP"
+          unzip -q kit.zip -d "clean install"
+          cd "clean install"
+          bash orbit.sh verify
+          bash orbit.sh setup
+          trap 'bash orbit.sh stop' EXIT
+          bash orbit.sh demo --no-browser --port 18897
+          bash orbit.sh status
+
   windows-joint:
     runs-on: windows-2025
     timeout-minutes: 25
@@ -54,7 +144,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           repository: shouchengzhuang-cmyk/Mini-AI-Cloud
-          ref: ffdf548f67c5fa64962366bbf03087612afff59b
+          ref: 1462ef08cb27befb8f9d252c15fbb805ce10da0c
           path: Convergence-Mini
           persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
