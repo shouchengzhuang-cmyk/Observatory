@@ -5,6 +5,7 @@ import {
   pct,
   type Action,
   type Rating,
+  type Replay,
   type Result,
 } from '../orbit/model.ts'
 import { keyText, miniKey, miniRule, refusal, type Guide, type Step } from './guide.ts'
@@ -148,6 +149,10 @@ export function ratingGuide(rating: Rating, id: string): Guide {
   }
 }
 
+function reservations(batch?: Replay) {
+  return numeric(batch?.active_reservations) ? fmt(batch.active_reservations) : '未记录'
+}
+
 export function controlGuide(actions: Action[], origin: string, start = 0): Guide {
   return {
     name: '审批与回滚',
@@ -192,7 +197,8 @@ export function controlGuide(actions: Action[], origin: string, start = 0): Guid
               data.completed +
               ' / ' +
               data.submitted +
-              ' 个任务。',
+              ' 个任务 · 活动预留 ' +
+              reservations(data),
             boards: [
               {
                 name:
@@ -277,13 +283,23 @@ export function controlGuide(actions: Action[], origin: string, start = 0): Guid
                     ?.map((e) => ('worker' in e ? e.event + ' ' + (e.worker ?? '') : e.event))
                     .join(' → ') || '未记录节点变化',
                 rows: [
-                  ['故障期间', fmt(data.impaired?.completed), fmt(data.impaired?.submitted)],
-                  ['恢复后', fmt(data.recovered?.completed), fmt(data.recovered?.submitted)],
+                  [
+                    '故障期间',
+                    fmt(data.impaired?.completed),
+                    fmt(data.impaired?.submitted),
+                    reservations(data.impaired),
+                  ],
+                  [
+                    '恢复后',
+                    fmt(data.recovered?.completed),
+                    fmt(data.recovered?.submitted),
+                    reservations(data.recovered),
+                  ],
                 ],
-                headers: ['批次', '完成', '提交'],
+                headers: ['批次', '完成', '提交', '活动预留'],
               },
             ],
-            rule: '节点下线会改变放置候选。两次执行属于此操作内的对照批次，不要重复计入普通复验次数。',
+            rule: '节点下线会改变放置候选。故障和恢复两批单独统计。即使全部完成，也要核对活动预留是否归零，缺记录时不能判定资源已归还。',
             limit: 'ORBIT 节点故障演练与 STORM 的推理副本故障是两份独立记录。',
             refs: ['compare'],
           }

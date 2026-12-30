@@ -309,9 +309,9 @@ function Player({
   close: () => void
 }) {
   const guides = useMemo<Record<string, Guide>>(() => {
-    const all = samples()
+    const all = samples(offline)
     return source ? { current: currentGuide(source), ...all } : all
-  }, [source])
+  }, [source, offline])
   const [id, select] = useState(() =>
     source
       ? 'current'
@@ -477,7 +477,8 @@ function Player({
         </div>
         <main>
           <div className="lc-strap">
-            {id === 'current' ? '进入时快照 · 不自动刷新' : '离线样本'} · {guide.origin}
+            {id === 'current' ? '进入时快照 · 不自动刷新' : '离线样本'}
+            {id === 'orbit' || id === 'control' ? ' · technical' : ''} · {guide.origin}
             {guides[id].other && (
               <button
                 type="button"

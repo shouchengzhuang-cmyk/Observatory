@@ -297,6 +297,7 @@ export type Replay = {
   elapsed_seconds: number
   completed: number
   submitted: number
+  active_reservations?: number
   placements: {
     id: number
     worker: string | null

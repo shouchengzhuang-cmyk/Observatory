@@ -178,6 +178,32 @@ test('approval history keeps versions, replays, fault and rollback distinct, rej
   assert.match(controlGuide([action], 'test').step(0).title, /时钟回拨/)
 })
 
+test('replay and fault reservations keep zero, residuals and missing evidence distinct', () => {
+  const g = guides.control
+  for (const i of [0, 4, 7]) assert.match(g.step(i).detail, /活动预留 0$/)
+  assert.deepEqual(g.step(5).boards[0].rows, [
+    ['故障期间', '12', '12', '0'],
+    ['恢复后', '12', '12', '0'],
+  ])
+  const actions = structuredClone(orbit.actions) as Action[]
+  const replay = actions[0]
+  const fault = actions[5]
+  assert.equal(replay.kind, 'replay')
+  assert.equal(fault.kind, 'fault')
+  assert.ok(fault.data.impaired && fault.data.recovered)
+  replay.data.active_reservations = 1
+  delete fault.data.impaired.active_reservations
+  fault.data.recovered.active_reservations = 2
+  const changed = controlGuide(actions, 'new')
+  assert.match(changed.step(0).detail, /活动预留 1$/)
+  assert.deepEqual(changed.step(5).boards[0].rows, [
+    ['故障期间', '12', '12', '未记录'],
+    ['恢复后', '12', '12', '2'],
+  ])
+  delete replay.data.active_reservations
+  assert.match(controlGuide(actions, 'old').step(0).detail, /活动预留 未记录$/)
+})
+
 test('missing metrics, unknown policy, stale snapshots and absent evidence do not invent a decision', () => {
   assert.equal(miniKey('unknown'), '')
   assert.equal(keyText([Number.NaN]), '未记录评分')

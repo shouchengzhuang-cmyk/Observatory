@@ -59,8 +59,9 @@ export function currentGuide(input: Evidence): Guide {
   }
 }
 
-export function samples(): Record<string, Guide> {
-  const published = 'ORBIT 0.5.0 课堂包 · docs/data/technical-experiment.json · 实验 ' + orbit.id
+export function samples(packed = false): Record<string, Guide> {
+  const path = packed ? '本包 证据/technical-experiment.json' : 'docs/data/technical-experiment.json'
+  const published = 'ORBIT 0.5.0 课堂包 · ' + path + ' · 实验 ' + orbit.id
   // Generated empty rejection maps are inferred as unions with optional undefined keys.
   const traces = orbit.result.results as unknown as Parameters<typeof orbitGuide>[0][]
   const [a, b] = traces.map((r) => orbitGuide(r, published))
