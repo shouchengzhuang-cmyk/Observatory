@@ -51,13 +51,13 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           repository: shouchengzhuang-cmyk/Mini-AI-Cloud
-          ref: a35ed2f82d4289f7d345cdd50a26063bdf1233ac
+          ref: 1462ef08cb27befb8f9d252c15fbb805ce10da0c
           path: Mini-AI-Cloud
           persist-credentials: false
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           repository: shouchengzhuang-cmyk/GPU-Scheduler-Lab
-          ref: 6cd82db940038c0bdf7ba91e7f64f5b905f9d2a9
+          ref: c89c7089a278c355c21dc730ebd253899ac3f593
           path: GPU-Scheduler-Lab
           persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
@@ -144,7 +144,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           repository: shouchengzhuang-cmyk/Mini-AI-Cloud
-          ref: a35ed2f82d4289f7d345cdd50a26063bdf1233ac
+          ref: 1462ef08cb27befb8f9d252c15fbb805ce10da0c
           path: Convergence-Mini
           persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
