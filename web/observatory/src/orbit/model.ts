@@ -16,6 +16,26 @@ export type Policy = {
   }[]
 }
 
+const eventNames: Record<string, string> = {
+  JOB_ARRIVAL: '任务到达',
+  JOB_START: '开始执行',
+  JOB_COMPLETE: '任务完成',
+  JOB_REJECT: '未能放置',
+  JOB_PREEMPT: '抢占',
+  JOB_CHECKPOINT_COMPLETE: '检查点完成',
+  JOB_RESTART: '重新启动',
+  JOB_RESUME: '恢复执行',
+  NODE_FAIL: '节点故障',
+  NODE_RECOVER: '节点恢复',
+  NODE_JOIN: '节点加入',
+  NODE_DRAIN: '节点排空',
+  ELASTIC_SCALE_UP: '弹性扩容',
+  ELASTIC_SCALE_DOWN: '弹性缩容',
+  CAPACITY_REVOKE: '容量撤回',
+  CAPACITY_RETURN: '容量恢复',
+}
+export const eventName = (value: string) => (Object.hasOwn(eventNames, value) ? eventNames[value] : value)
+
 export type Status = {
   mode: 'demo' | 'connected'
   requires_key?: boolean
@@ -277,6 +297,7 @@ export type Replay = {
   elapsed_seconds: number
   completed: number
   submitted: number
+  active_reservations?: number
   placements: {
     id: number
     worker: string | null

@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import Teach from './learn/Teach'
 
 type Ev = { stage: string; elapsed_ms: number; detail: string | null }
 type Kind = 'std' | 'chunk' | 'token' | 'warn' | 'err'
@@ -503,6 +504,16 @@ export default function Waterfall({
             <span className="ow-foot-m">悬停或 Tab / 方向键聚焦事件行，查看引线与明细</span>
           )}
         </div>
+        {rows.length > 0 && (
+          <Teach
+            label="讲解时序"
+            source={{
+              mode: 'gateway',
+              index: reached >= 0 ? reached : 0,
+              rows: rows.map(({ stage, label, elapsed_ms }) => ({ stage, label, elapsed_ms })),
+            }}
+          />
+        )}
       </div>
     </div>
   )

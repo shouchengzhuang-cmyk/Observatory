@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Teach from '../learn/Teach'
 import {
   ChartNoAxesCombined,
   CircleCheck,
@@ -595,6 +596,9 @@ export default function Analysis({
                 </table>
               </div>
               <p>前沿策略在多个指标间各有取舍。权衡图只投影两个指标，点击点号切换策略。</p>
+              {rating.ranking.length > 0 && (
+                <Teach label="解读排名" source={{ mode: 'rating', rating, id: run.id }} />
+              )}
               {rating.ranking.some((p) => p.reasons.length > 0) && (
                 <details open={!rating.recommended}>
                   <summary>排除原因与约束说明</summary>

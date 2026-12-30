@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test as browser, type Page } from '@playwright/test'
+import { expect, test as browser, type Page, type Request } from '@playwright/test'
 import type { Capture, Experiment, Policy, Replay, Shadow, Status } from '../src/orbit/model'
 
 const test = browser.extend<{ demo: Status }>({
@@ -166,6 +166,26 @@ test('Mini 同负载基线、人工确认、故障、回滚与恢复', async ({ 
   const first = await post<Replay>(page, '记录基线', path + '/replay')
   expect(first.policy).toBe(before.policy)
   expect(first.submitted).toBe(first.completed)
+  expect(first.active_reservations).toBe(0)
+  const record = page.locator('.orb-records details').first()
+  await record.locator('summary').click()
+  const writes: string[] = []
+  const observe = (r: Request) => {
+    if (r.method() !== 'GET' && r.url().includes('/orbit/v1/')) writes.push(r.method())
+  }
+  page.on('request', observe)
+  await record.getByRole('button', { name: '讲解操作' }).click()
+  const lesson = page.getByRole('dialog', { name: '教学模式' })
+  await expect(lesson.locator('.lc-strap')).toContainText('进入时快照')
+  await expect(lesson.locator('.lc-strap')).not.toContainText('technical')
+  await expect(lesson.locator('.lc-detail')).toContainText('活动预留 0')
+  await button(page, '证据边界').click()
+  await expect(lesson.locator('#lc-content')).toContainText('当前实验 ' + run.id)
+  await button(page, '关闭教学').click()
+  await expect(lesson).toHaveCount(0)
+  page.off('request', observe)
+  expect(writes).toEqual([])
+  await record.locator('summary').click()
   await post(page, '变更预演', path + '/preview')
   await expect(button(page, '应用策略')).toBeDisabled()
   const shadow = await post<Shadow>(page, '影子比较', path + '/shadow')

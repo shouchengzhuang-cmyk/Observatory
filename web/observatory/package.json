@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build && node manifest.mjs",
+    "build:learn": "tsc --noEmit && node build-learn.mjs",
     "test": "playwright test",
     "dev": "vite",
-    "test:unit": "node --experimental-strip-types --test src/model.test.ts"
+    "test:unit": "node --experimental-strip-types --test src/model.test.ts src/learn/lesson.test.ts"
   },
   "dependencies": {
     "lucide-react": "^0.577.0",

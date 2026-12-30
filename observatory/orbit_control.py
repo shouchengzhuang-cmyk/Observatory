@@ -168,6 +168,8 @@ async def rollback(store: Experiments, mini: Control, rid: str, body: Row) -> Ro
 
 
 def compare_runtime(row: Row, result: Row, run: Row) -> Row:
+    # 复验会重建队列，新任务的数据库标识会变。按队列序号对齐该策略首个种子，
+    # 再核对复验负载，不能按页面当前选中的种子或表格行号拼接。
     phase = next((r for r in result["results"] if r["policy"] == "mini-" + run["policy"]), None)
     target = {j["queue_order"]: j for j in phase["jobs"]} if phase else {}
     matches = sum(target.get(p["id"], {}).get("nodes") == [p["worker"]] for p in run["placements"])

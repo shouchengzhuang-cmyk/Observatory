@@ -376,6 +376,35 @@ test('project boundary, role downgrade, no credential persistence', async ({ pag
   expect(state.errors).toEqual([])
 })
 
+test('教学模式 · lifecycle and decision snapshots stay read-only across refresh', async ({ page }) => {
+  const state = await setup(page)
+  await page.locator('.ol-node').first().click()
+  await page.locator('.ol-devices button.ol-link').click()
+  const lesson = page.getByRole('dialog', { name: '教学模式' })
+  await button(page, 'task.queued').click()
+  await expect(lesson.locator('h1')).toHaveText('task.queued')
+  await page.keyboard.press('Escape')
+  await button(page, '决策证据').click()
+  await button(page, '解读选机').click()
+  await expect(lesson).toContainText('insufficient_gpu')
+  state.snapshot = false
+  await page.keyboard.press('Control+k')
+  await expect(page.getByLabel('搜索命令和对象')).toBeHidden()
+  await expect(page.locator('dialog[open]')).toHaveCount(1)
+  await page.waitForResponse('**/decisions')
+  await expect(lesson).toContainText('insufficient_gpu')
+  await button(page, '关闭教学').click()
+  await button(page, '刷新').click()
+  await expect(page.getByText(/没有决策时刻/)).toBeVisible()
+  await button(page, '解读选机').click()
+  await expect(lesson).toContainText('缺少快照，无法还原排名')
+  await expect(lesson).not.toContainText('insufficient_gpu')
+  state.deny = true
+  await expect(lesson).toHaveCount(0, { timeout: 10000 })
+  expect(state.requests.every((path) => path.startsWith('GET '))).toBeTruthy()
+  expect(state.errors).toEqual([])
+})
+
 test('device, decision, missing evidence, lifecycle and service links', async ({ page }) => {
   const state = await setup(page)
   await page.locator('.ol-node').first().click()
