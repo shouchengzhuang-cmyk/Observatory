@@ -344,10 +344,12 @@ def _parse_options(options: Mapping[str, Any] | None) -> _ParsedOptions:
                 f"options.weights.{key}",
                 min_value=0.0,
             )
-        total_w = sum(parsed_weights.values())
-        if total_w <= 0.0:
+        largest = max(parsed_weights.values())
+        if largest <= 0.0:
             raise ValueError("options.weights must have a positive sum")
-        weights = {k: v / total_w for k, v in parsed_weights.items()}
+        scaled = {k: v / largest for k, v in parsed_weights.items()}
+        total_w = math.fsum(scaled.values())
+        weights = {k: v / total_w for k, v in scaled.items()}
     else:
         if goal == "custom":
             raise ValueError("options.weights is required when options.goal='custom'")
@@ -394,9 +396,9 @@ def _parse_options(options: Mapping[str, Any] | None) -> _ParsedOptions:
         "min_completion": req_min_completion,
         "max_p95": max_p95,
     }
-    effective_min_completion = (
-        DEFAULT_MIN_COMPLETION if req_min_completion is None else req_min_completion
-    )
+    # Dropping expensive jobs can improve every latency statistic. Preserve the
+    # requested threshold in the report but never recommend an incomplete run.
+    effective_min_completion = DEFAULT_MIN_COMPLETION
 
     return _ParsedOptions(
         goal=goal,
@@ -598,6 +600,11 @@ def _parse_record(raw: Any, index: int) -> _ParsedRecord:
         metrics["completion_rate"] = None
 
     jobs, unplaced = _parse_jobs(raw.get("jobs"), index)
+    if jobs is not None:
+        if submitted is not None and len(jobs) != submitted:
+            raise ValueError(f"results[{index}].jobs count differs from submitted")
+        if len({job.job_id for job in jobs}) != len(jobs):
+            raise ValueError(f"results[{index}].jobs contains duplicate IDs")
     tenants = _parse_tenants(raw.get("tenants"), index)
 
     return _ParsedRecord(
@@ -794,28 +801,15 @@ def _check_seed_constraints(
 
     submitted = metrics["submitted"]
     completed = metrics["completed"]
-    completion_rate = metrics["completion_rate"]
 
     if submitted is None or completed is None:
         reasons.append(f"missing_mandatory_metric:submitted_or_completed ({tag})")
     elif submitted <= 0.0:
         reasons.append(f"zero_submitted_tasks ({tag})")
-    else:
-        if parsed_options.min_completion >= 1.0 - EPS:
-            if completed < submitted - EPS:
-                reasons.append(
-                    f"incomplete_placement:completed={completed:g}/"
-                    f"{submitted:g} < min_completion=1.0 ({tag})"
-                )
-            elif record.unplaced_job_count > 0:
-                reasons.append(
-                    f"incomplete_placement:unplaced_jobs={record.unplaced_job_count} ({tag})"
-                )
-        elif completion_rate is None or completion_rate < parsed_options.min_completion - EPS:
-            reasons.append(
-                f"constraint_min_completion:completion_rate="
-                f"{completion_rate} < {parsed_options.min_completion} ({tag})"
-            )
+    elif completed != submitted:
+        reasons.append(f"incomplete_placement:completed={completed:g}/{submitted:g} ({tag})")
+    elif record.unplaced_job_count:
+        reasons.append(f"incomplete_placement:unplaced_jobs={record.unplaced_job_count} ({tag})")
 
     # Mandatory core scoring metrics (cannot be rescued by weighting).
     for key in ("throughput", "p95_wait", "utilization"):
@@ -977,7 +971,8 @@ def _compute_uncertainty_series(values: Sequence[float | None]) -> dict[str, Any
     stderr = std_val / math.sqrt(count)
     t_crit = _T_CRITICAL_95.get(count - 1, 1.96)
     ci95 = t_crit * stderr
-    cv = std_val / abs(mean_val) if abs(mean_val) > EPS else 0.0
+    # Opposite effects can average to zero while varying substantially by scenario.
+    cv = std_val / abs(mean_val) if abs(mean_val) > EPS else (math.inf if std_val > EPS else 0.0)
     if cv <= 0.05:
         level = "low"
     elif cv <= 0.15:
@@ -1532,7 +1527,39 @@ def evaluate(
     parsed_records = [_parse_record(item, idx) for idx, item in enumerate(results)]
 
     records_by_policy: dict[str, list[_ParsedRecord]] = defaultdict(list)
+    per_seed: dict[str, dict[int | str, str]] = defaultdict(dict)
+    first_trial: dict[tuple[str, str], Mapping[str, Any]] = {}
+    inconsistent: set[str] = set()
+    workloads: dict[str, dict[str, tuple[Any, ...]] | None] = {}
     for rec in parsed_records:
+        if rec.seed in per_seed[rec.policy]:
+            raise ValueError("duplicate policy and seed")
+        per_seed[rec.policy][rec.seed] = rec.scenario_digest
+        # The same digest must describe the same submitted jobs. Placement,
+        # elapsed time and elastic execution segments may legitimately differ.
+        jobs = results[rec.index].get("jobs")
+        signature = (
+            None
+            if jobs is None
+            else {
+                job["id"]: (
+                    job.get("tenant"),
+                    job.get("arrival"),
+                    job.get("duration"),
+                    job.get("gpu_count"),
+                )
+                for job in jobs
+            }
+        )
+        if workloads.setdefault(rec.scenario_digest, signature) != signature:
+            raise ValueError("submitted jobs differ within a scenario")
+        trial = results[rec.index]
+        first = first_trial.setdefault((rec.policy, rec.scenario_digest), trial)
+        if first is not trial and any(
+            first.get(field) != trial.get(field)
+            for field in ("metrics", "jobs", "tenants", "trace")
+        ):
+            inconsistent.add(rec.policy)
         records_by_policy[rec.policy].append(rec)
 
     if baseline_policy not in records_by_policy:
@@ -1597,6 +1624,8 @@ def evaluate(
         reasons: list[str] = []
 
         # Cross-group consistency checks (cannot be rescued by weighting).
+        if policy in inconsistent or baseline_policy in inconsistent:
+            reasons.append("inconsistent_repeated_scenario")
         if len(p_fidelities) > 1:
             reasons.append(
                 "inconsistent_mapping_fidelity_within_policy:"
@@ -1607,6 +1636,8 @@ def evaluate(
             p_fidelity = next(iter(p_fidelities))
 
         if not is_baseline:
+            if per_seed[policy] != per_seed[baseline_policy]:
+                reasons.append("cross_group_seed_mismatch")
             p_digests = set(sc_map.keys())
             if p_digests != baseline_digests:
                 missing_d = sorted(baseline_digests - p_digests)
@@ -1662,6 +1693,13 @@ def evaluate(
             metric_scores,
             parsed_options.weights,
         )
+        if not fairness_discriminative and not any(
+            weight > 0 for key, weight in parsed_options.weights.items() if key != "jain_fairness"
+        ):
+            score = None
+        if score is None:
+            eligible = False
+            deduped_reasons.append("no_comparable_weighted_metrics")
 
         # Paired per-scenario scores for stability and score uncertainty.
         shared_digests = sorted(set(sc_map) & baseline_digests)
@@ -1841,9 +1879,8 @@ def evaluate(
 
     defaults_explanation = {
         "min_completion": (
-            f"Defaults to {DEFAULT_MIN_COMPLETION:.2f} so incomplete task "
-            "placements cannot be masked by weighted metric scores unless "
-            "constraints.min_completion explicitly relaxes it."
+            "A recommendation requires every submitted job to complete in each trial. "
+            "A lower requested threshold does not waive this safety condition."
         ),
         "sla_guardrail": (
             "When SLA metrics are absent, policies are rejected only if "

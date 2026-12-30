@@ -223,13 +223,14 @@ class TestConstraintsAndGuardrails:
         assert spread["eligible"] is False
         assert any("incomplete_placement" in r for r in spread["reasons"])
 
-        # Relaxing min_completion explicitly allows the 95% completion policy.
+        # A lower requested threshold cannot conceal unfinished jobs.
         out_relaxed = evaluate(
             results,
             "mini-binpack",
             {"goal": "throughput", "constraints": {"min_completion": 0.95}},
         )
-        assert out_relaxed["recommended"] == "mini-spread"
+        assert out_relaxed["recommended"] == "mini-binpack"
+        assert out_relaxed["constraints"]["effective"]["min_completion"] == 1.0
 
         # Job-level unplaced job is caught under default min_completion=1.0.
         job_results = [
@@ -701,6 +702,8 @@ class TestDeduplicationAndExplainability:
                 throughput=2.0,
                 p95_wait=10.0,
                 utilization=0.75,
+                submitted=len(jobs_base),
+                completed=len(jobs_base),
                 jobs=jobs_base,
                 tenants=_multi_tenant_list(5.0, 4.0),
             ),
@@ -710,6 +713,8 @@ class TestDeduplicationAndExplainability:
                 throughput=2.6,
                 p95_wait=8.0,
                 utilization=0.70,
+                submitted=len(jobs_cand),
+                completed=len(jobs_cand),
                 jobs=jobs_cand,
                 tenants=_multi_tenant_list(2.0, 6.0),
             ),
